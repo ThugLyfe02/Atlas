@@ -81,6 +81,15 @@ SCHEMAS.update({
 OP_ONLY.update({"meter_configure","meter_status"})
 WORKER_ONLY.add("inference_dispatch")
 
+SCHEMAS.update({
+ "factory_genome":("Register a read-only experimental workflow genome.",{"name":{"type":"string"},"stages":{"type":"array","items":{"type":"object"}},"budget":{"type":"integer"}},["name","stages","budget"]),
+ "factory_recombine":("Combine disjoint experimental workflows without inheriting permissions.",{"left":{"type":"string"},"right":{"type":"string"},"name":{"type":"string"}},["left","right","name"]),
+ "factory_freeze":("Freeze a split evaluation corpus.",{"cases":{"type":"array","items":{"type":"object"}}},["cases"]),
+ "factory_trial":("Compare supplied holdout outputs; no execution or deployment.",{"baseline":{"type":"string"},"candidate":{"type":"string"},"suite":{"type":"string"},"baseline_outputs":{"type":"object"},"candidate_outputs":{"type":"object"}},["baseline","candidate","suite","baseline_outputs","candidate_outputs"]),
+ "factory_prioritize":("Rank bounded research investments using operator estimates.",{"items":{"type":"array","items":{"type":"object"}},"budget":{"type":"integer"}},["items","budget"]),
+})
+OP_ONLY.update(n for n in SCHEMAS if n.startswith("factory_"))
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -93,6 +102,11 @@ def dispatch(k,role,name,a):
     if not isinstance(a,dict): raise ValueError("arguments must be object")
     _,props,required=SCHEMAS[name]
     if set(a)-set(props) or set(required)-set(a): raise ValueError("unexpected or missing arguments")
+    if name.startswith("factory_"):
+        from .factory import Factory, prioritize
+        factory=Factory(k)
+        if name=="factory_prioritize": return prioritize(**a)
+        return {"factory_genome":factory.genome,"factory_recombine":factory.recombine,"factory_freeze":factory.freeze,"factory_trial":factory.trial}[name](**a,actor=role)
     if name.startswith("meter_"):
         from .meter import Meter
         meter=Meter(k)
