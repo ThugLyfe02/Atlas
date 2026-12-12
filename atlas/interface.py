@@ -108,6 +108,13 @@ OP_ONLY.update({"governance_issue","governance_revoke","experiment_run"})
 SCHEMAS.update({"compound_study":["Operator-only study; no runtime or deployment authority granted.",{"baseline":{"type":"string"},"candidate":{"type":"string"},"cohort":{"type":"string"},"rows":{"type":"array","items":{}}},["baseline","candidate","cohort","rows"]],"compound_asset":["Operator-only asset; no runtime or deployment authority granted.",{"name":{"type":"string"},"study":{"type":"string"},"evidence":{"type":"array","items":{}},"parents":{"type":"array","items":{}}},["name","study","evidence","parents"]],"compound_recall":["Operator-only recall; no runtime or deployment authority granted.",{"asset":{"type":"string"}},["asset"]],"compound_retire":["Operator-only retire; no runtime or deployment authority granted.",{"asset":{"type":"string"}},["asset"]],"compound_failures":["Operator-only failures; no runtime or deployment authority granted.",{},[]],"adapter_register":["Operator-only register; no runtime or deployment authority granted.",{"engine":{"type":"string"},"revision":{"type":"string"},"artifact":{"type":"string"},"author":{"type":"string"}},["engine","revision","artifact","author"]],"adapter_attest":["Operator-only attest; no runtime or deployment authority granted.",{"manifest":{"type":"string"},"reviewer":{"type":"string"},"gates":{"type":"object"},"receipt":{"type":"string"}},["manifest","reviewer","gates","receipt"]],"adapter_status":["Operator-only status; no runtime or deployment authority granted.",{"manifest":{"type":"string"},"qualification":{"type":"string"}},["manifest","qualification"]],"adapter_revoke":["Operator-only revoke; no runtime or deployment authority granted.",{"manifest":{"type":"string"}},["manifest"]]})
 OP_ONLY.update(n for n in SCHEMAS if n.startswith(("compound_","adapter_")))
 
+SCHEMAS.update({
+ "campaign_run":("Execute local bounded research; consume a frozen holdout.",{"suite":{"type":"string"},"baseline":{"type":"array","items":{"type":"string"}},"max_candidates":{"type":"integer"}},["suite","baseline","max_candidates"]),
+ "campaign_preserve":("Preserve an eligible local campaign as a non-authoritative intellectual asset.",{"campaign":{"type":"string"},"evidence":{"type":"array","items":{"type":"string"}}},["campaign","evidence"]),
+ "campaign_inventory":("List local executed campaign summaries.",{},[]),
+})
+OP_ONLY.update(n for n in SCHEMAS if n.startswith("campaign_"))
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -120,6 +127,10 @@ def dispatch(k,role,name,a):
     if not isinstance(a,dict): raise ValueError("arguments must be object")
     _,props,required=SCHEMAS[name]
     if set(a)-set(props) or set(required)-set(a): raise ValueError("unexpected or missing arguments")
+    if name.startswith("campaign_"):
+        from .campaign import Campaign
+        c=Campaign(k)
+        return {"campaign_run":c.run,"campaign_preserve":c.preserve,"campaign_inventory":c.inventory}[name](**a,actor=role)
     if name.startswith("compound_"):
         from .compounding import Compounding
         return getattr(Compounding(k),name[len("compound_"):])(**a,actor=role)
