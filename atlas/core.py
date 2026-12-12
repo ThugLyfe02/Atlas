@@ -183,7 +183,9 @@ class Kernel:
                     db.execute("UPDATE task SET status='blocked' WHERE mission=? AND id=?",(t["mission"],t["id"]))
                     self.event(db,"kernel","task.budget_exhausted",{"mission":t["mission"],"task":t["id"]}); self._reconcile(db); continue
                 from .meter import Meter
-                if local_inference and Meter(self).configured(db,t["mission"]):
+                inference_cap=Meter(self).configured(db,t["mission"]) if local_inference else None
+                if local_inference and principal is not None and not inference_cap: continue
+                if inference_cap:
                     if not Meter(self).admit(db,t["mission"],t["id"],t["attempt"]+1):
                         db.execute("UPDATE task SET status='blocked' WHERE mission=? AND id=?",(t["mission"],t["id"]))
                         self.event(db,"kernel","task.inference_budget_exhausted",{"mission":t["mission"],"task":t["id"]}); self._reconcile(db); continue
@@ -193,7 +195,7 @@ class Kernel:
                 db.execute("DELETE FROM workload_lease WHERE mission=? AND task=?",(t["mission"],t["id"]))
                 if principal is not None: db.execute("INSERT INTO workload_lease VALUES(?,?,?,?)",(t["mission"],t["id"],principal,digest(lease)))
                 self.event(db,principal or actor,"task.claimed",{"mission":t["mission"],"task":t["id"],"attempt":attempt,"spec_hash":t["hash"]})
-                return dict(mission=t["mission"],goal=db.execute("SELECT goal FROM mission WHERE id=?",(t["mission"],)).fetchone()[0],task=spec,spec_hash=t["hash"],lease=lease,expires=expiry,attempt=attempt,dependencies=[{"task":d["id"],"result":json.loads(d["result"])} for d in deps])
+                return dict(mission=t["mission"],goal=db.execute("SELECT goal FROM mission WHERE id=?",(t["mission"],)).fetchone()[0],task=spec,spec_hash=t["hash"],lease=lease,expires=expiry,attempt=attempt,inference_metered=bool(inference_cap),dependencies=[{"task":d["id"],"result":json.loads(d["result"])} for d in deps])
             return None
     def _held(self,db,mid,tid,lease,actor,principal=None):
         t=self.task(db,mid,tid)

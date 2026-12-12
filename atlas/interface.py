@@ -73,6 +73,14 @@ SCHEMAS.update({
 })
 OP_ONLY.update({"identity_issue","identity_revoke"})
 
+SCHEMAS.update({
+ "meter_configure":("Configure requested output-token budget before execution.",{"mission":{"type":"string"},"cap":{"type":"integer"},"per_attempt":{"type":"integer"}},["mission","cap","per_attempt"]),
+ "meter_status":("Read conservative inference reservations.",{"mission":{"type":"string"}},["mission"]),
+ "inference_dispatch":("Consume a one-shot inference dispatch authorization.",{"mission":{"type":"string"},"task":{"type":"string"},"lease":{"type":"string"}},["mission","task","lease"]),
+})
+OP_ONLY.update({"meter_configure","meter_status"})
+WORKER_ONLY.add("inference_dispatch")
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -85,6 +93,16 @@ def dispatch(k,role,name,a):
     if not isinstance(a,dict): raise ValueError("arguments must be object")
     _,props,required=SCHEMAS[name]
     if set(a)-set(props) or set(required)-set(a): raise ValueError("unexpected or missing arguments")
+    if name.startswith("meter_"):
+        from .meter import Meter
+        meter=Meter(k)
+        if name=="meter_configure":
+            meter.configure(**a,actor=role)
+            return meter.status(a["mission"],role)
+        return meter.status(**a,actor=role)
+    if name=="inference_dispatch":
+        from .meter import Meter
+        return Meter(k).authorize_dispatch(**a,backend=role)
     if name.startswith("identity_"):
         from .identity import Identities
         i=Identities(k)

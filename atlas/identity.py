@@ -52,10 +52,13 @@ class Identities:
         if name=="claim_task":
             if set(args)-{"seconds","local_inference"}: raise ValueError("unexpected argument")
             return self.k.claim(b,b,args.get("seconds",300),args.get("local_inference",False),principal=p,mission_scope=m)
-        if name not in ("renew_lease","complete_task"): raise Forbidden("workload operation denied")
+        if name not in ("renew_lease","complete_task","inference_dispatch"): raise Forbidden("workload operation denied")
         if args.get("mission")!=m: raise Forbidden("mission scope mismatch")
         base={"mission","task","lease"}
-        required=base if name=="renew_lease" else base|{"success","summary","evidence"}
+        required=base if name in ("renew_lease","inference_dispatch") else base|{"success","summary","evidence"}
         if not required<=set(args) or set(args)- (required|({"seconds"} if name=="renew_lease" else set())): raise ValueError("invalid arguments")
+        if name=="inference_dispatch":
+            from .meter import Meter
+            return Meter(self.k).authorize_dispatch(m,args["task"],args["lease"],b,p)
         if name=="renew_lease": return self.k.renew(m,args["task"],args["lease"],b,args.get("seconds",300),principal=p)
         return self.k.finish(m,args["task"],args["lease"],b,args["success"],args["evidence"],args["summary"],principal=p)
