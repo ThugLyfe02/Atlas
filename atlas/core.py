@@ -159,15 +159,21 @@ class Kernel:
                     db.execute("UPDATE task SET status='blocked' WHERE mission=? AND id=?",(t["mission"],t["id"]))
                     self.event(db,"kernel","task.blocked",{"mission":t["mission"],"task":t["id"]}); changed=True
             if not changed: break
-    def claim(self,backend,actor,seconds=300,local_inference=False):
+    def claim(self,backend,actor,seconds=300,local_inference=False,*,principal=None,mission_scope=None):
         if not isinstance(local_inference,bool): raise ValueError("invalid worker mode")
         if actor!=backend or backend not in ROUTES.values(): raise Forbidden("backend identity mismatch")
+        if principal is not None: identifier(principal)
         if not isinstance(seconds,int) or isinstance(seconds,bool) or not 10<=seconds<=3600: raise ValueError("lease must be 10–3600 seconds")
         with self.tx() as db:
             self._reconcile(db)
+            from .identity import Identities
+            identities=Identities(self); identities.install(db)
+            if principal is not None: identities.check(db,principal,backend,mission_scope)
             for t in db.execute("SELECT t.* FROM task t JOIN mission m ON t.mission=m.id WHERE t.status='queued' AND t.backend=? ORDER BY m.created,t.id",(backend,)).fetchall():
                 t=self.task(db,t["mission"],t["id"])
                 if t["status"]!="queued": continue
+                if principal is not None and t["mission"]!=mission_scope: continue
+                if principal is None and identities.protected(db,t["mission"],backend): continue
                 spec=json.loads(t["spec"]);
                 if spec.get("local_inference",False)!=local_inference: continue
                 deps=[self.task(db,t["mission"],d) for d in spec["depends_on"]]
@@ -179,23 +185,32 @@ class Kernel:
                 if budget: db.execute("UPDATE mission_budget SET used=used+1 WHERE mission=?",(t["mission"],))
                 lease=secrets.token_urlsafe(32); attempt=t["attempt"]+1; expiry=self.clock()+seconds
                 db.execute("UPDATE task SET status='running',attempt=?,lease=?,expiry=? WHERE mission=? AND id=?",(attempt,digest(lease),expiry,t["mission"],t["id"]))
-                self.event(db,actor,"task.claimed",{"mission":t["mission"],"task":t["id"],"attempt":attempt,"spec_hash":t["hash"]})
+                db.execute("DELETE FROM workload_lease WHERE mission=? AND task=?",(t["mission"],t["id"]))
+                if principal is not None: db.execute("INSERT INTO workload_lease VALUES(?,?,?,?)",(t["mission"],t["id"],principal,digest(lease)))
+                self.event(db,principal or actor,"task.claimed",{"mission":t["mission"],"task":t["id"],"attempt":attempt,"spec_hash":t["hash"]})
                 return dict(mission=t["mission"],goal=db.execute("SELECT goal FROM mission WHERE id=?",(t["mission"],)).fetchone()[0],task=spec,spec_hash=t["hash"],lease=lease,expires=expiry,attempt=attempt,dependencies=[{"task":d["id"],"result":json.loads(d["result"])} for d in deps])
             return None
-    def _held(self,db,mid,tid,lease,actor):
+    def _held(self,db,mid,tid,lease,actor,principal=None):
         t=self.task(db,mid,tid)
         if t["backend"]!=actor: raise Forbidden("backend identity mismatch")
         if not isinstance(lease,str) or t["status"]!="running" or t["expiry"]<=self.clock() or not secrets.compare_digest(t["lease"],digest(lease)): raise Conflict("lease expired, replaced or invalid")
+        from .identity import Identities
+        identities=Identities(self); identities.install(db)
+        bound=db.execute("SELECT principal,lease FROM workload_lease WHERE mission=? AND task=?",(mid,tid)).fetchone()
+        if bound and (principal!=bound["principal"] or bound["lease"]!=digest(lease)): raise Forbidden("workload lease mismatch")
+        if principal is not None:
+            identities.check(db,principal,actor,mid)
+            if not bound: raise Forbidden("unbound workload lease")
         from .cortex import Cortex
         cortex=Cortex(self); cortex.install(db)
         if any(not cortex.check(db,n,self.clock())["usable"] for n in json.loads(t["spec"]).get("evidence_nodes",[])): raise Conflict("evidence invalidated")
         return t
-    def renew(self,mid,tid,lease,actor,seconds=300):
+    def renew(self,mid,tid,lease,actor,seconds=300,*,principal=None):
         if not isinstance(seconds,int) or isinstance(seconds,bool) or not 10<=seconds<=3600: raise ValueError("invalid lease duration")
         with self.tx() as db:
-            self._held(db,mid,tid,lease,actor); expiry=self.clock()+seconds
-            db.execute("UPDATE task SET expiry=? WHERE mission=? AND id=?",(expiry,mid,tid)); self.event(db,actor,"lease.renewed",{"mission":mid,"task":tid,"expiry":expiry}); return {"expires":expiry}
-    def finish(self,mid,tid,lease,actor,success,evidence,summary):
+            self._held(db,mid,tid,lease,actor,principal); expiry=self.clock()+seconds
+            db.execute("UPDATE task SET expiry=? WHERE mission=? AND id=?",(expiry,mid,tid)); self.event(db,principal or actor,"lease.renewed",{"mission":mid,"task":tid,"expiry":expiry}); return {"expires":expiry}
+    def finish(self,mid,tid,lease,actor,success,evidence,summary,*,principal=None):
         if not isinstance(success,bool): raise ValueError("success must be boolean")
         summary=require_text(summary,"summary",20000)
         if not isinstance(evidence,list) or len(evidence)>20 or (success and not evidence): raise ValueError("successful work requires 1–20 evidence receipts")
@@ -206,10 +221,10 @@ class Kernel:
             receipts.append({**item,"receipt_hash":digest(item),"verification":"worker-reported"})
         result=dict(summary=summary,evidence=receipts,success=success)
         with self.tx() as db:
-            t=self._held(db,mid,tid,lease,actor)
+            t=self._held(db,mid,tid,lease,actor,principal)
             status=("verification" if json.loads(t["spec"]).get("verify") else "done") if success else ("failed" if json.loads(t["spec"])["effect"]=="read" else "uncertain")
             db.execute("UPDATE task SET status=?,result=?,lease=NULL,expiry=NULL WHERE mission=? AND id=?",(status,canonical(result),mid,tid))
-            self.event(db,actor,"task.completed",{"mission":mid,"task":tid,"status":status,"result_hash":digest(result),"attempt":t["attempt"]})
+            self.event(db,principal or actor,"task.completed",{"mission":mid,"task":tid,"status":status,"result_hash":digest(result),"attempt":t["attempt"]})
             self._reconcile(db); return {"status":status}
     def verify_result(self,mid,tid,result_hash,accept,source,observation,actor):
         if actor!="operator": raise Forbidden("operator only")
