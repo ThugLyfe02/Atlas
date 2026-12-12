@@ -55,3 +55,9 @@
 [submodule "vendor/mcp-sdk"]
 	path = vendor/mcp-sdk
 	url = https://github.com/modelcontextprotocol/python-sdk.git
+[submodule "vendor/xyflow"]
+	path = vendor/xyflow
+	url = https://github.com/xyflow/xyflow.git
+[submodule "vendor/echarts"]
+	path = vendor/echarts
+	url = https://github.com/apache/echarts.git

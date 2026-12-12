@@ -18,3 +18,4 @@ jobs:
       - run: python -m scripts.verify_frontier
       - run: python -m scripts.verify_cognitive
       - run: python -m scripts.verify_assurance
+      - run: python -m scripts.verify_experience
