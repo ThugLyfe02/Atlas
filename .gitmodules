@@ -4,3 +4,18 @@
 [submodule "vendor/rakazo"]
 	path = vendor/rakazo
 	url = https://github.com/elie222/rakazo.git
+[submodule "vendor/gepa"]
+	path = vendor/gepa
+	url = https://github.com/gepa-ai/gepa.git
+[submodule "vendor/openhands"]
+	path = vendor/openhands
+	url = https://github.com/OpenHands/software-agent-sdk.git
+[submodule "vendor/promptfoo"]
+	path = vendor/promptfoo
+	url = https://github.com/promptfoo/promptfoo.git
+[submodule "vendor/temporal"]
+	path = vendor/temporal
+	url = https://github.com/temporalio/temporal.git
+[submodule "vendor/dspy"]
+	path = vendor/dspy
+	url = https://github.com/stanfordnlp/dspy.git

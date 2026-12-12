@@ -1,0 +1,37 @@
+[
+  {
+    "path": "vendor/gepa",
+    "url": "https://github.com/gepa-ai/gepa.git",
+    "commit": "a1c0d0339aaac1b547448c3b7f0aa7eab63ecc47",
+    "license": "MIT",
+    "runtime_qualified": false
+  },
+  {
+    "path": "vendor/openhands",
+    "url": "https://github.com/OpenHands/software-agent-sdk.git",
+    "commit": "fc1719954702f65c97f9eb8d36fc93f5d3b88e57",
+    "license": "MIT",
+    "runtime_qualified": false
+  },
+  {
+    "path": "vendor/promptfoo",
+    "url": "https://github.com/promptfoo/promptfoo.git",
+    "commit": "4d21ae47538428d58de6f35601777b7177e3590b",
+    "license": "MIT",
+    "runtime_qualified": false
+  },
+  {
+    "path": "vendor/temporal",
+    "url": "https://github.com/temporalio/temporal.git",
+    "commit": "4ee57f7a43b50e5aff4e98771e2805b7cd2dc6ab",
+    "license": "MIT",
+    "runtime_qualified": false
+  },
+  {
+    "path": "vendor/dspy",
+    "url": "https://github.com/stanfordnlp/dspy.git",
+    "commit": "c0595cfe8fe1e0f7ee8ea6730f6a2735b36e914a",
+    "license": "MIT",
+    "runtime_qualified": false
+  }
+]
