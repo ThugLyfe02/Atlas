@@ -19,3 +19,24 @@
 [submodule "vendor/dspy"]
 	path = vendor/dspy
 	url = https://github.com/stanfordnlp/dspy.git
+[submodule "vendor/hindsight"]
+	path = vendor/hindsight
+	url = https://github.com/hindsightai/hindsight.git
+[submodule "vendor/graphiti"]
+	path = vendor/graphiti
+	url = https://github.com/getzep/graphiti.git
+[submodule "vendor/nemo-gym"]
+	path = vendor/nemo-gym
+	url = https://github.com/NVIDIA-NeMo/Gym.git
+[submodule "vendor/oasis"]
+	path = vendor/oasis
+	url = https://github.com/camel-ai/oasis.git
+[submodule "vendor/lean4"]
+	path = vendor/lean4
+	url = https://github.com/leanprover/lean4.git
+[submodule "vendor/ray"]
+	path = vendor/ray
+	url = https://github.com/ray-project/ray.git
+[submodule "vendor/vllm"]
+	path = vendor/vllm
+	url = https://github.com/vllm-project/vllm.git

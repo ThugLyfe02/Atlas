@@ -1,0 +1,51 @@
+[
+  {
+    "path": "vendor/hindsight",
+    "url": "https://github.com/hindsightai/hindsight.git",
+    "commit": "fe2a6ddba4b05af7a0acced50cc207bcc97ec001",
+    "license": "MIT",
+    "runtime_qualified": false
+  },
+  {
+    "path": "vendor/graphiti",
+    "url": "https://github.com/getzep/graphiti.git",
+    "commit": "d34b01a4c3931ee320ced9ac72756075f970d3d1",
+    "license": "Apache-2.0",
+    "runtime_qualified": false
+  },
+  {
+    "path": "vendor/nemo-gym",
+    "url": "https://github.com/NVIDIA-NeMo/Gym.git",
+    "commit": "89936d0d7db7138437643dde0884986a27ae61d5",
+    "license": "Apache-2.0",
+    "runtime_qualified": false
+  },
+  {
+    "path": "vendor/oasis",
+    "url": "https://github.com/camel-ai/oasis.git",
+    "commit": "e498789da7a1c6c0a5ace9f11bf4ea5f8f8d3ef1",
+    "license": "Apache-2.0",
+    "runtime_qualified": false
+  },
+  {
+    "path": "vendor/lean4",
+    "url": "https://github.com/leanprover/lean4.git",
+    "commit": "98f26184b4d8308ee0c68a0f6eb1c894cff15e5f",
+    "license": "Apache-2.0",
+    "runtime_qualified": false
+  },
+  {
+    "path": "vendor/ray",
+    "url": "https://github.com/ray-project/ray.git",
+    "commit": "3ddba247d74521a17b79fb740a31d6a1984a81cc",
+    "license": "Apache-2.0",
+    "runtime_qualified": false
+  },
+  {
+    "path": "vendor/vllm",
+    "url": "https://github.com/vllm-project/vllm.git",
+    "commit": "926d5b192cb02c7aa6d46535c6791408bf7fca71",
+    "license": "Apache-2.0",
+    "runtime_qualified": false
+  }
+]
