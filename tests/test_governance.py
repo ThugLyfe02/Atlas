@@ -14,9 +14,23 @@ class GovernanceTests(unittest.TestCase):
             with self.assertRaises(Conflict): g.dispatch(r,"select",dict(candidate=c,expected_generation=0))
             g.dispatch(s,"review",args)
             self.assertFalse(g.dispatch(r,"select",dict(candidate=c,expected_generation=0))["deployed"])
-            g.revoke(r and "release","operator")
+            g.revoke("release","operator")
             with self.assertRaises(Forbidden): g.dispatch(r,"select",dict(candidate=c,expected_generation=1))
     def test_no_worker_provision(self):
         with tempfile.TemporaryDirectory() as d:
             g=Governance(Kernel(d+"/db"))
             with self.assertRaises(Forbidden): g.issue("x","release",600,"rakazo")
+
+    def test_revocation_between_auth_and_write(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as d:
+            g=Governance(Kernel(d+"/db"))
+            p=g.issue("proposer","proposer",600,"operator")
+            auth=g.authenticate
+            def raced(token):
+                result=auth(token)
+                g.revoke("proposer","operator")
+                return result
+            with patch.object(g,"authenticate",side_effect=raced):
+                with self.assertRaises(Forbidden):
+                    g.dispatch(p,"propose",dict(artifact_hash="a"*64,suite_hash="b"*64,slot="test"))

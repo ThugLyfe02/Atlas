@@ -26,6 +26,13 @@ class Governance:
             row=db.execute("SELECT * FROM governance_identity WHERE token_hash=?",(digest(token),)).fetchone()
             if not row or row["revoked"] or row["expires"]<=self.k.clock(): raise Forbidden("credential unavailable")
             return row["id"],row["role"]
+    def _guard(self,token,principal,role):
+        def check(db):
+            self.install(db)
+            r=db.execute("SELECT * FROM governance_identity WHERE token_hash=?",(digest(token),)).fetchone()
+            if not r or r["id"]!=principal or r["role"]!=role or r["revoked"] or r["expires"]<=self.k.clock():
+                raise Forbidden("credential unavailable at mutation")
+        return check
     def revoke(self,principal,actor):
         if actor!="operator": raise Forbidden("operator only")
         with self.k.tx() as db:
@@ -40,10 +47,11 @@ class Governance:
         principal,role=self.authenticate(token)
         if not isinstance(args,dict): raise ValueError("object required")
         t=Tribunal(self.k)
+        guard=self._guard(token,principal,role)
         if role=="proposer" and name=="propose" and set(args)=={"artifact_hash","suite_hash","slot"}:
-            return {"candidate":t.propose(principal,**args)}
+            return {"candidate":t.propose(principal,authorize=guard,**args)}
         if role in ("evaluator","security") and name=="review" and set(args)=={"candidate","accepted","receipt"}:
-            t.review(principal=principal,role=role,**args); return {"recorded":True}
+            t.review(principal=principal,role=role,authorize=guard,**args); return {"recorded":True}
         if role=="release" and name=="select" and set(args)=={"candidate","expected_generation"}:
-            return t.activate(principal=principal,actor="operator",**args)
+            return t.activate(principal=principal,actor="operator",authorize=guard,**args)
         raise Forbidden("operation not permitted")

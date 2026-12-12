@@ -13,7 +13,7 @@ class Tribunal:
         db.execute("CREATE TABLE IF NOT EXISTS tribunal_review(candidate TEXT REFERENCES tribunal_candidate(id), role TEXT NOT NULL, principal TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY(candidate,role), UNIQUE(candidate,principal))")
         db.execute("CREATE TABLE IF NOT EXISTS tribunal_release(slot TEXT PRIMARY KEY, candidate TEXT NOT NULL REFERENCES tribunal_candidate(id), generation INTEGER NOT NULL)")
 
-    def propose(self, proposer, artifact_hash, suite_hash, slot):
+    def propose(self, proposer, artifact_hash, suite_hash, slot, *, authorize=None):
         proposer, slot = identifier(proposer), identifier(slot)
         for value in (artifact_hash, suite_hash):
             if not isinstance(value,str) or len(value)!=64 or any(c not in "0123456789abcdef" for c in value):
@@ -22,16 +22,18 @@ class Tribunal:
         cid = digest(body)
         with self.k.tx() as db:
             self.install(db)
+            if authorize is not None: authorize(db)
             db.execute("INSERT OR IGNORE INTO tribunal_candidate VALUES (?,?)", (cid,canonical(body)))
         return cid
 
-    def review(self, candidate, principal, role, accepted, receipt):
+    def review(self, candidate, principal, role, accepted, receipt, *, authorize=None):
         principal = identifier(principal)
         if role not in ("evaluator","security") or type(accepted) is not bool:
             raise ValueError("invalid review")
         receipt = require_text(receipt,"review receipt",2000)
         with self.k.tx() as db:
             self.install(db)
+            if authorize is not None: authorize(db)
             row = db.execute("SELECT body FROM tribunal_candidate WHERE id=?", (candidate,)).fetchone()
             if not row: raise Missing("candidate absent")
             body = json.loads(row[0])
@@ -47,12 +49,13 @@ class Tribunal:
             db.execute("INSERT INTO tribunal_review VALUES (?,?,?,?)",(candidate,role,principal,review))
             self.k.event(db,principal,"tribunal.reviewed",{"candidate":candidate,"role":role,"accepted":accepted})
 
-    def activate(self, candidate, principal, expected_generation, actor):
+    def activate(self, candidate, principal, expected_generation, actor, *, authorize=None):
         if actor!="operator": raise Forbidden("operator only")
         principal=identifier(principal)
         if type(expected_generation) is not int or expected_generation<0: raise ValueError("invalid generation")
         with self.k.tx() as db:
             self.install(db)
+            if authorize is not None: authorize(db)
             row=db.execute("SELECT body FROM tribunal_candidate WHERE id=?",(candidate,)).fetchone()
             if not row: raise Missing("candidate absent")
             body=json.loads(row[0])
