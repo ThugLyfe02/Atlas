@@ -98,6 +98,13 @@ SCHEMAS.update({
 })
 OP_ONLY.update(n for n in SCHEMAS if n.startswith("observatory_"))
 
+SCHEMAS.update({
+ "governance_issue":("Provision a separate governance credential.",{"principal":{"type":"string"},"role":{"type":"string"},"ttl":{"type":"integer"}},["principal","role","ttl"]),
+ "governance_revoke":("Revoke a governance credential.",{"principal":{"type":"string"}},["principal"]),
+ "experiment_run":("Execute a bounded declarative experiment.",{"suite":{"type":"string"},"baseline":{"type":"array","items":{"type":"string"}},"max_candidates":{"type":"integer"}},["suite","baseline","max_candidates"]),
+})
+OP_ONLY.update({"governance_issue","governance_revoke","experiment_run"})
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -110,6 +117,13 @@ def dispatch(k,role,name,a):
     if not isinstance(a,dict): raise ValueError("arguments must be object")
     _,props,required=SCHEMAS[name]
     if set(a)-set(props) or set(required)-set(a): raise ValueError("unexpected or missing arguments")
+    if name.startswith("governance_"):
+        from .governance import Governance
+        g=Governance(k)
+        return {"token":g.issue(**a,actor=role)} if name=="governance_issue" else g.revoke(**a,actor=role)
+    if name=="experiment_run":
+        from .experiments import Experiments
+        return Experiments(k).run(**a,actor=role)
     if name.startswith("observatory_"):
         from .observatory import Observatory, pareto, source_overlap
         if name=="observatory_pareto": return pareto(**a)
@@ -207,9 +221,16 @@ def serve(k,tokens,host,port):
         def log_message(self,*args): pass # do not log secrets or request data
         def role(self):
             self.workload_token=None
+            self.governance_token=None
             auth=self.headers.get("Authorization","")
             if not auth.startswith("Bearer "): return None
             candidate=auth[7:]
+            if candidate.startswith("atlas_g_"):
+                from .governance import Governance
+                try: Governance(k).authenticate(candidate)
+                except Forbidden: return None
+                self.governance_token=candidate
+                return "governance"
             if candidate.startswith("atlas_w_"):
                 from .identity import Identities
                 try: scope=Identities(k).authenticate(candidate)
@@ -242,6 +263,10 @@ def serve(k,tokens,host,port):
                 if self.headers.get("Content-Type","").split(";")[0].strip()!="application/json": raise ValueError("JSON required")
                 msg=json.loads(self.rfile.read(n),parse_constant=lambda s: (_ for _ in ()).throw(ValueError("nonfinite JSON")))
                 path=urlsplit(self.path).path
+                if self.governance_token:
+                    from .governance import Governance
+                    if not path.startswith("/governance/"): return self.reply(403,{"error":"governance endpoint only"})
+                    return self.reply(200,Governance(k).dispatch(self.governance_token,path[len("/governance/"):],msg))
                 if self.workload_token:
                     from .identity import Identities
                     identities=Identities(k)
