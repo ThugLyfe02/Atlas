@@ -182,6 +182,11 @@ class Kernel:
                 if budget and budget["used"]>=budget["cap"]:
                     db.execute("UPDATE task SET status='blocked' WHERE mission=? AND id=?",(t["mission"],t["id"]))
                     self.event(db,"kernel","task.budget_exhausted",{"mission":t["mission"],"task":t["id"]}); self._reconcile(db); continue
+                from .meter import Meter
+                if local_inference and Meter(self).configured(db,t["mission"]):
+                    if not Meter(self).admit(db,t["mission"],t["id"],t["attempt"]+1):
+                        db.execute("UPDATE task SET status='blocked' WHERE mission=? AND id=?",(t["mission"],t["id"]))
+                        self.event(db,"kernel","task.inference_budget_exhausted",{"mission":t["mission"],"task":t["id"]}); self._reconcile(db); continue
                 if budget: db.execute("UPDATE mission_budget SET used=used+1 WHERE mission=?",(t["mission"],))
                 lease=secrets.token_urlsafe(32); attempt=t["attempt"]+1; expiry=self.clock()+seconds
                 db.execute("UPDATE task SET status='running',attempt=?,lease=?,expiry=? WHERE mission=? AND id=?",(attempt,digest(lease),expiry,t["mission"],t["id"]))
