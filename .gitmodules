@@ -61,3 +61,6 @@
 [submodule "vendor/echarts"]
 	path = vendor/echarts
 	url = https://github.com/apache/echarts.git
+[submodule "vendor/twenty"]
+	path = vendor/twenty
+	url = https://github.com/twentyhq/twenty.git

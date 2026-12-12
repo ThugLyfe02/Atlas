@@ -4,7 +4,7 @@ from atlas.core import Kernel,Forbidden,Conflict
 from atlas.adapter_registry import AdapterRegistry,GATES,CONTRACTS
 class AdapterTests(unittest.TestCase):
     def test_all_engine_contracts(self):
-        self.assertEqual(len(CONTRACTS),21)
+        self.assertEqual(len(CONTRACTS),22)
         with tempfile.TemporaryDirectory() as d:
             a=AdapterRegistry(Kernel(d+"/db"))
             for engine in CONTRACTS:

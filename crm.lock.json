@@ -1,0 +1,7 @@
+{
+  "path": "vendor/twenty",
+  "url": "https://github.com/twentyhq/twenty.git",
+  "commit": "9eaf59b93b770d999bfb4e65e68791ef22ac349f",
+  "license": "AGPL-3.0 with application exception; MIT packages; commercial enterprise files",
+  "runtime_qualified": false
+}

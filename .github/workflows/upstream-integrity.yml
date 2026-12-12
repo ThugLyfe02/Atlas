@@ -19,3 +19,4 @@ jobs:
       - run: python -m scripts.verify_cognitive
       - run: python -m scripts.verify_assurance
       - run: python -m scripts.verify_experience
+      - run: python -m scripts.verify_crm
