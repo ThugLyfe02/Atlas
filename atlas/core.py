@@ -105,23 +105,25 @@ class Kernel:
         if not r: raise Missing("task not found")
         return r
     def submit(self,spec,idem,actor):
-        idem=require_text(idem,"idempotency key",128); spec=normalize(spec); h=digest(spec)
         with self.tx() as db:
-            old=db.execute("SELECT id,hash FROM mission WHERE idem=?",(idem,)).fetchone()
-            if old:
-                if old["hash"]!=h: raise Conflict("idempotency key already used for different mission")
-                return {"id":old["id"],"replayed":True}
-            mid=secrets.token_hex(12)
-            db.execute("INSERT INTO mission VALUES(?,?,?,?,?)",(mid,idem,h,spec["goal"],self.clock()))
-            if "attempt_budget" in spec: db.execute("INSERT INTO mission_budget(mission,cap) VALUES(?,?)",(mid,spec["attempt_budget"]))
-            from .cortex import Cortex
-            cortex=Cortex(self); cortex.install(db)
-            for t in spec["tasks"]:
-                for node in t.get("evidence_nodes",[]):
-                    if not cortex.check(db,node,self.clock())["usable"]: raise Conflict("unusable evidence")
-                db.execute("INSERT INTO task(mission,id,spec,hash,backend,status) VALUES(?,?,?,?,?,?)",(mid,t["id"],canonical(t),digest(t),ROUTES[t["kind"]],"queued" if t["effect"]=="read" else "approval"))
-            self.event(db,actor,"mission.created",{"id":mid,"spec_hash":h,"task_count":len(spec["tasks"])})
-            return {"id":mid,"replayed":False}
+            return self._submit(db,spec,idem,actor)
+    def _submit(self,db,spec,idem,actor):
+        idem=require_text(idem,"idempotency key",128); spec=normalize(spec); h=digest(spec)
+        old=db.execute("SELECT id,hash FROM mission WHERE idem=?",(idem,)).fetchone()
+        if old:
+            if old["hash"]!=h: raise Conflict("idempotency key already used for different mission")
+            return {"id":old["id"],"replayed":True}
+        mid=secrets.token_hex(12)
+        db.execute("INSERT INTO mission VALUES(?,?,?,?,?)",(mid,idem,h,spec["goal"],self.clock()))
+        if "attempt_budget" in spec: db.execute("INSERT INTO mission_budget(mission,cap) VALUES(?,?)",(mid,spec["attempt_budget"]))
+        from .cortex import Cortex
+        cortex=Cortex(self); cortex.install(db)
+        for t in spec["tasks"]:
+            for node in t.get("evidence_nodes",[]):
+                if not cortex.check(db,node,self.clock())["usable"]: raise Conflict("unusable evidence")
+            db.execute("INSERT INTO task(mission,id,spec,hash,backend,status) VALUES(?,?,?,?,?,?)",(mid,t["id"],canonical(t),digest(t),ROUTES[t["kind"]],"queued" if t["effect"]=="read" else "approval"))
+        self.event(db,actor,"mission.created",{"id":mid,"spec_hash":h,"task_count":len(spec["tasks"])})
+        return {"id":mid,"replayed":False}
     def decide(self,mid,tid,expected_hash,allow,actor):
         if actor!="operator": raise Forbidden("operator only")
         if not isinstance(allow,bool): raise ValueError("allow must be boolean")
