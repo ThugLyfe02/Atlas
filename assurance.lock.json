@@ -1,0 +1,37 @@
+[
+  {
+    "path": "vendor/opa",
+    "url": "https://github.com/open-policy-agent/opa.git",
+    "commit": "2a9196d117a0e4aca67eb4866dbda2cd445e19ee",
+    "license": "Apache-2.0",
+    "runtime_qualified": false
+  },
+  {
+    "path": "vendor/in-toto",
+    "url": "https://github.com/in-toto/in-toto.git",
+    "commit": "e352b43ad7cb8915d84c36d791aa61346152a0a3",
+    "license": "Apache-2.0",
+    "runtime_qualified": false
+  },
+  {
+    "path": "vendor/otel-collector",
+    "url": "https://github.com/open-telemetry/opentelemetry-collector.git",
+    "commit": "e36f0f593dca0ab02f9048719e6f52ea6b87a707",
+    "license": "Apache-2.0",
+    "runtime_qualified": false
+  },
+  {
+    "path": "vendor/mlflow",
+    "url": "https://github.com/mlflow/mlflow.git",
+    "commit": "9d628809201fbcf7b0c981e896f7dfb416a42fc4",
+    "license": "Apache-2.0",
+    "runtime_qualified": false
+  },
+  {
+    "path": "vendor/mcp-sdk",
+    "url": "https://github.com/modelcontextprotocol/python-sdk.git",
+    "commit": "51a5962b1e246802a2cca54e8fdf81799c2a30fb",
+    "license": "MIT",
+    "runtime_qualified": false
+  }
+]

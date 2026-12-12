@@ -40,3 +40,18 @@
 [submodule "vendor/vllm"]
 	path = vendor/vllm
 	url = https://github.com/vllm-project/vllm.git
+[submodule "vendor/opa"]
+	path = vendor/opa
+	url = https://github.com/open-policy-agent/opa.git
+[submodule "vendor/in-toto"]
+	path = vendor/in-toto
+	url = https://github.com/in-toto/in-toto.git
+[submodule "vendor/otel-collector"]
+	path = vendor/otel-collector
+	url = https://github.com/open-telemetry/opentelemetry-collector.git
+[submodule "vendor/mlflow"]
+	path = vendor/mlflow
+	url = https://github.com/mlflow/mlflow.git
+[submodule "vendor/mcp-sdk"]
+	path = vendor/mcp-sdk
+	url = https://github.com/modelcontextprotocol/python-sdk.git
