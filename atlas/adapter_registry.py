@@ -8,7 +8,8 @@ CONTRACTS={
 "hindsight":"memory","graphiti":"graph","nemo-gym":"training","oasis":"simulation",
 "lean4":"proof","ray":"compute","vllm":"inference","infinitary-apps":"engineering",
 "rakazo":"operations","gepa":"optimization","openhands":"engineering",
-"promptfoo":"evaluation","temporal":"workflow","dspy":"optimization"}
+"promptfoo":"evaluation","temporal":"workflow","dspy":"optimization",
+"opa":"policy","in-toto":"provenance","otel-collector":"telemetry","mlflow":"experiment-tracking","mcp-sdk":"protocol"}
 GATES=("protocol","scope","failure","budget","provenance")
 def sha(x):
     if not isinstance(x,str) or len(x)!=64 or any(c not in "0123456789abcdef" for c in x): raise ValueError("SHA-256 required")
