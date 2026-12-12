@@ -115,6 +115,14 @@ SCHEMAS.update({
 })
 OP_ONLY.update(n for n in SCHEMAS if n.startswith("campaign_"))
 
+SCHEMAS.update({
+ "crm_configure":("Configure standing internal autonomy limits.",{"enabled":{"type":"boolean"},"max_per_tick":{"type":"integer"},"total_cap":{"type":"integer"}},["enabled","max_per_tick","total_cap"]),
+ "crm_put":("Create or revise a local opportunity.",{"opportunity":{"type":"string"},"expected_revision":{"type":"integer"},"body":{"type":"object"}},["opportunity","expected_revision","body"]),
+ "crm_tick":("Execute bounded local internal reviews.",{},[]),
+ "crm_inventory":("Inspect local opportunity and work records.",{},[]),
+})
+OP_ONLY.update(n for n in SCHEMAS if n.startswith("crm_"))
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -127,6 +135,10 @@ def dispatch(k,role,name,a):
     if not isinstance(a,dict): raise ValueError("arguments must be object")
     _,props,required=SCHEMAS[name]
     if set(a)-set(props) or set(required)-set(a): raise ValueError("unexpected or missing arguments")
+    if name.startswith("crm_"):
+        from .crm import CRM
+        c=CRM(k)
+        return {"crm_configure":c.configure,"crm_put":c.put,"crm_tick":c.tick,"crm_inventory":c.inventory}[name](**a,actor=role)
     if name.startswith("campaign_"):
         from .campaign import Campaign
         c=Campaign(k)
