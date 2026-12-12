@@ -67,6 +67,12 @@ SCHEMAS.update({
 OP_ONLY.update(n for n in SCHEMAS if n.startswith(("lab_","resource_")))
 WORKER_ONLY={"claim_task","renew_lease","complete_task"}
 
+SCHEMAS.update({
+ "identity_issue":("Operator provisions a mission-scoped worker credential; returned once.",{"principal":{"type":"string"},"backend":{"type":"string"},"mission":{"type":"string"},"ttl":{"type":"integer"}},["principal","backend","mission","ttl"]),
+ "identity_revoke":("Operator revokes a workload and fences its leases.",{"principal":{"type":"string"}},["principal"]),
+})
+OP_ONLY.update({"identity_issue","identity_revoke"})
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -79,6 +85,10 @@ def dispatch(k,role,name,a):
     if not isinstance(a,dict): raise ValueError("arguments must be object")
     _,props,required=SCHEMAS[name]
     if set(a)-set(props) or set(required)-set(a): raise ValueError("unexpected or missing arguments")
+    if name.startswith("identity_"):
+        from .identity import Identities
+        i=Identities(k)
+        return {"token":i.issue(**a,actor=role)} if name=="identity_issue" else i.revoke(**a,actor=role)
     if name.startswith("lab_"):
         from .lab import Lab
         lab=Lab(k)
@@ -150,9 +160,16 @@ def serve(k,tokens,host,port):
         server_version="ATLAS/0.4"
         def log_message(self,*args): pass # do not log secrets or request data
         def role(self):
+            self.workload_token=None
             auth=self.headers.get("Authorization","")
             if not auth.startswith("Bearer "): return None
             candidate=auth[7:]
+            if candidate.startswith("atlas_w_"):
+                from .identity import Identities
+                try: scope=Identities(k).authenticate(candidate)
+                except Forbidden: return None
+                self.workload_token=candidate
+                return scope["backend"]
             return next((r for r,t in tokens.items() if hmac.compare_digest(candidate.encode(),t.encode())),None)
         def reply(self,status,value=None,ctype="application/json"):
             body=(canonical(value).encode() if ctype=="application/json" else value.encode()) if value is not None else b""
@@ -179,6 +196,19 @@ def serve(k,tokens,host,port):
                 if self.headers.get("Content-Type","").split(";")[0].strip()!="application/json": raise ValueError("JSON required")
                 msg=json.loads(self.rfile.read(n),parse_constant=lambda s: (_ for _ in ()).throw(ValueError("nonfinite JSON")))
                 path=urlsplit(self.path).path
+                if self.workload_token:
+                    from .identity import Identities
+                    identities=Identities(k)
+                    if path=="/mcp":
+                        if isinstance(msg,dict) and msg.get("method")=="tools/call" and "id" in msg:
+                            try:
+                                p=msg.get("params",{}); value=identities.dispatch(self.workload_token,p.get("name"),p.get("arguments",{})); answer={"jsonrpc":"2.0","id":msg["id"],"result":{"content":[{"type":"text","text":canonical(value)}]}}
+                            except (ValueError,TypeError,KeyError) as e: answer={"jsonrpc":"2.0","id":msg["id"],"result":{"content":[{"type":"text","text":str(e)}],"isError":True}}
+                        elif isinstance(msg,dict) and msg.get("method") in ("initialize","ping","tools/list","notifications/initialized"): answer=rpc(k,role,msg)
+                        else: return self.reply(400,{"error":"unsupported scoped RPC"})
+                        return self.reply(200,answer) if answer is not None else self.reply(202)
+                    if not path.startswith("/v1/"): return self.reply(404,{"error":"not found"})
+                    return self.reply(200,identities.dispatch(self.workload_token,path[4:],msg))
                 if path=="/mcp":
                     answer=rpc(k,role,msg); return self.reply(200,answer) if answer is not None else self.reply(202)
                 if not path.startswith("/v1/"): return self.reply(404,{"error":"not found"})
