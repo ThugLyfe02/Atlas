@@ -90,6 +90,14 @@ SCHEMAS.update({
 })
 OP_ONLY.update(n for n in SCHEMAS if n.startswith("factory_"))
 
+SCHEMAS.update({
+ "observatory_snapshot":("Read journal-derived intelligence telemetry.",{},[]),
+ "observatory_lineage":("Trace immutable workflow ancestry.",{"genome":{"type":"string"}},["genome"]),
+ "observatory_overlap":("Find shared declared sources.",{"claims":{"type":"array","items":{"type":"object"}}},["claims"]),
+ "observatory_pareto":("Compare supplied quality, cost and latency measures.",{"rows":{"type":"array","items":{"type":"object"}}},["rows"]),
+})
+OP_ONLY.update(n for n in SCHEMAS if n.startswith("observatory_"))
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -102,6 +110,12 @@ def dispatch(k,role,name,a):
     if not isinstance(a,dict): raise ValueError("arguments must be object")
     _,props,required=SCHEMAS[name]
     if set(a)-set(props) or set(required)-set(a): raise ValueError("unexpected or missing arguments")
+    if name.startswith("observatory_"):
+        from .observatory import Observatory, pareto, source_overlap
+        if name=="observatory_pareto": return pareto(**a)
+        if name=="observatory_overlap": return source_overlap(**a)
+        o=Observatory(k)
+        return {"observatory_snapshot":o.snapshot,"observatory_lineage":o.lineage}[name](**a,actor=role)
     if name.startswith("factory_"):
         from .factory import Factory, prioritize
         factory=Factory(k)
