@@ -1,0 +1,49 @@
+"""Credential-bound review operations. Trusted local provisioning; no deployment."""
+import secrets
+import json
+from .core import canonical,digest,identifier,Forbidden,Conflict,Missing
+from .tribunal import Tribunal
+
+class Governance:
+    def __init__(self,k): self.k=k
+    def install(self,db):
+        db.execute("CREATE TABLE IF NOT EXISTS governance_identity(id TEXT PRIMARY KEY, role TEXT NOT NULL, token_hash TEXT UNIQUE NOT NULL, expires REAL NOT NULL, revoked INTEGER NOT NULL DEFAULT 0)")
+    def issue(self,principal,role,ttl,actor):
+        if actor!="operator": raise Forbidden("operator only")
+        identifier(principal)
+        if role not in ("proposer","evaluator","security","release") or type(ttl) is not int or not 60<=ttl<=86400: raise ValueError("invalid scope")
+        token="atlas_g_"+secrets.token_urlsafe(32)
+        with self.k.tx() as db:
+            self.install(db)
+            if db.execute("SELECT 1 FROM governance_identity WHERE id=?",(principal,)).fetchone(): raise Conflict("principal exists")
+            db.execute("INSERT INTO governance_identity VALUES(?,?,?,?,0)",(principal,role,digest(token),self.k.clock()+ttl))
+            self.k.event(db,actor,"governance.issued",{"principal":principal,"role":role})
+        return token
+    def authenticate(self,token):
+        if not isinstance(token,str) or not token.startswith("atlas_g_"): raise Forbidden("invalid credential")
+        with self.k.tx() as db:
+            self.install(db)
+            row=db.execute("SELECT * FROM governance_identity WHERE token_hash=?",(digest(token),)).fetchone()
+            if not row or row["revoked"] or row["expires"]<=self.k.clock(): raise Forbidden("credential unavailable")
+            return row["id"],row["role"]
+    def revoke(self,principal,actor):
+        if actor!="operator": raise Forbidden("operator only")
+        with self.k.tx() as db:
+            self.install(db)
+            row=db.execute("SELECT revoked FROM governance_identity WHERE id=?",(principal,)).fetchone()
+            if not row: raise Missing("principal absent")
+            if not row[0]:
+                db.execute("UPDATE governance_identity SET revoked=1 WHERE id=?",(principal,))
+                self.k.event(db,actor,"governance.revoked",{"principal":principal})
+        return {"revoked":True}
+    def dispatch(self,token,name,args):
+        principal,role=self.authenticate(token)
+        if not isinstance(args,dict): raise ValueError("object required")
+        t=Tribunal(self.k)
+        if role=="proposer" and name=="propose" and set(args)=={"artifact_hash","suite_hash","slot"}:
+            return {"candidate":t.propose(principal,**args)}
+        if role in ("evaluator","security") and name=="review" and set(args)=={"candidate","accepted","receipt"}:
+            t.review(principal=principal,role=role,**args); return {"recorded":True}
+        if role=="release" and name=="select" and set(args)=={"candidate","expected_generation"}:
+            return t.activate(principal=principal,actor="operator",**args)
+        raise Forbidden("operation not permitted")
