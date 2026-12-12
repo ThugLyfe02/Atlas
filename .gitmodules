@@ -1,0 +1,6 @@
+[submodule "vendor/infinitary-apps"]
+	path = vendor/infinitary-apps
+	url = https://github.com/infinitary-labs/infinitary-apps.git
+[submodule "vendor/rakazo"]
+	path = vendor/rakazo
+	url = https://github.com/elie222/rakazo.git
