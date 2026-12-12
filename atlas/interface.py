@@ -1,0 +1,210 @@
+"""Local HTTP + MCP adapter. Authenticated, single trusted workspace only."""
+import argparse
+import hmac
+import json
+import os
+import secrets
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlsplit
+from .core import Kernel, Conflict, Missing, Forbidden, canonical
+from .evaluation import compare
+from .routing import Model, rank_models
+
+ROLES=("operator","infinitary","rakazo")
+SCHEMAS={
+ "submit_mission":("Submit a bounded DAG. All non-read tasks require separate operator approval.",{"spec":{"type":"object","required":["goal","tasks"],"additionalProperties":False,"properties":{"goal":{"type":"string","maxLength":4000},"tasks":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"object","required":["id","title","instruction","kind","effect"],"additionalProperties":False,"properties":{"id":{"type":"string","pattern":"^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$"},"title":{"type":"string"},"instruction":{"type":"string"},"kind":{"type":"string","enum":["engineering","research","operations","review"]},"effect":{"type":"string","enum":["read","change","send","spend","merge","delete"]},"depends_on":{"type":"array","items":{"type":"string"}},"target":{"type":"string","description":"Required exact target for every non-read effect."},"verify":{"type":"boolean"},"local_inference":{"type":"boolean"}}}}}},"idempotency_key":{"type":"string"}},["spec","idempotency_key"]),
+ "list_missions":("List mission plans and worker-reported receipts in this workspace.",{},[]),
+ "claim_task":("Claim one ready task for this backend. Returns a lease, or null. Never exceed the approved effect or target.",{"seconds":{"type":"integer","minimum":10,"maximum":3600},"local_inference":{"type":"boolean"}},[]),
+ "renew_lease":("Renew an active task lease.",{"mission":{"type":"string"},"task":{"type":"string"},"lease":{"type":"string"},"seconds":{"type":"integer","minimum":10,"maximum":3600}},["mission","task","lease"]),
+ "complete_task":("Report a result with source and observation receipts. Do not claim independent verification.",{"mission":{"type":"string"},"task":{"type":"string"},"lease":{"type":"string"},"success":{"type":"boolean"},"evidence":{"type":"array","items":{"type":"object","properties":{"source":{"type":"string"},"observation":{"type":"string"}},"required":["source","observation"],"additionalProperties":False}},"summary":{"type":"string"}},["mission","task","lease","success","evidence","summary"]),
+ "recall_memory":("Find operator-recorded facts with optional valid-time and knowledge-time cutoffs (Unix seconds).",{"query":{"type":"string"},"as_of":{"type":"number"},"known_at":{"type":"number"}},["query"]),
+ "decide_task":("Operator only: decide the exact task hash.",{"mission":{"type":"string"},"task":{"type":"string"},"spec_hash":{"type":"string"},"allow":{"type":"boolean"}},["mission","task","spec_hash","allow"]),
+ "reconcile_uncertain":("Operator only: reconcile an uncertain task from independently inspected evidence. No retry.",{"mission":{"type":"string"},"task":{"type":"string"},"spec_hash":{"type":"string"},"occurred":{"type":"boolean"},"source":{"type":"string"},"observation":{"type":"string"}},["mission","task","spec_hash","occurred","source","observation"]),
+ "rank_models":("Operator only: rank operator-attested models without performing inference.",{"models":{"type":"array","items":{"type":"object"}},"required":{"type":"array","items":{"type":"string"}},"sensitivity":{"type":"string"},"tokens":{"type":"integer"},"max_cents":{"type":"number"},"max_ms":{"type":"number"}},["models","required","sensitivity","tokens","max_cents","max_ms"]),
+ "record_fact":("Operator only: record a sourced fact.",{"subject":{"type":"string"},"predicate":{"type":"string"},"value":{"type":"string"},"source":{"type":"string"},"valid_from":{"type":"number"}},["subject","predicate","value","source"]),
+ "verify_audit":("Operator only: verify event hash chain.",{},[]),
+ "list_events":("Operator only: latest audit events.",{},[]),
+ "evaluate_candidate":("Operator only: paired evaluation report; never deploys.",{"cases":{"type":"array","items":{"type":"object"}},"baseline_id":{"type":"string"},"candidate_id":{"type":"string"},"manifest_hash":{"type":"string"}},["cases","baseline_id","candidate_id","manifest_hash"]),
+}
+SCHEMAS["verify_result"]=("Operator review of an exact result hash; releases dependencies only if accepted.", {"mission":{"type":"string"},"task":{"type":"string"},"result_hash":{"type":"string"},"accept":{"type":"boolean"},"source":{"type":"string"},"observation":{"type":"string"}},["mission","task","result_hash","accept","source","observation"])
+OP_ONLY={"verify_result","submit_mission","list_missions","recall_memory","rank_models","reconcile_uncertain","decide_task","record_fact","verify_audit","list_events","evaluate_candidate"}
+SCHEMAS.update({
+ "cortex_add":("Record an immutable evidence claim with existing parent IDs and freshness TTL.",{"claim":{"type":"string"},"source":{"type":"string"},"parents":{"type":"array","items":{"type":"string"}},"ttl_seconds":{"type":"integer"}},["claim","source","parents","ttl_seconds"]),
+ "cortex_status":("Check transitive evidence freshness and revocations.",{"node":{"type":"string"}},["node"]),
+ "cortex_revoke":("Revoke evidence and contain affected active tasks.",{"node":{"type":"string"},"reason":{"type":"string"}},["node","reason"]),
+})
+OP_ONLY.update({"cortex_add","cortex_status","cortex_revoke"})
+_spec=SCHEMAS["submit_mission"][1]["spec"]["properties"]
+_spec["attempt_budget"]={"type":"integer","minimum":1,"maximum":96}
+_spec["tasks"]["items"]["properties"]["evidence_nodes"]={"type":"array","items":{"type":"string"},"maxItems":32}
+SCHEMAS.update({
+ "qualification_freeze":("Freeze full exact-output evaluation cases by content hash.",{"cases":{"type":"array","items":{"type":"object"}}},["cases"]),
+ "qualification_run":("Score supplied outputs on a frozen suite. Never deploys.",{"suite":{"type":"string"},"baseline_id":{"type":"string"},"candidate_id":{"type":"string"},"baseline_outputs":{"type":"object"},"candidate_outputs":{"type":"object"}},["suite","baseline_id","candidate_id","baseline_outputs","candidate_outputs"]),
+})
+OP_ONLY.update({"qualification_freeze","qualification_run"})
+SCHEMAS.update({
+ "recovery_tick":("Reconcile expired leases and project incidents.",{},[]),
+ "recovery_replay":("Replay recent recorded lease decisions against a candidate policy without executing tasks.",{"policy":{"type":"object"}},["policy"]),
+ "recovery_incidents":("List recent durable failure observations.",{},[]),
+ "evolution_status":("Read active recovery policy and generation.",{},[]),
+ "evolution_propose":("Qualify a bounded declarative recovery policy.",{"policy":{"type":"object"}},["policy"]),
+ "evolution_activate":("Operator chooses a qualified policy using generation compare-and-swap.",{"candidate":{"type":"string"},"expected_generation":{"type":"integer"},"reason":{"type":"string"}},["candidate","expected_generation","reason"]),
+})
+OP_ONLY.update({n for n in SCHEMAS if n.startswith(("recovery_","evolution_"))})
+SCHEMAS.update({
+ "lab_campaign":("Execute finite recovery policy research with journal-derived regressions.",{},[]),
+ "lab_register_skill":("Register operator-attested reusable instructions with evidence dependencies.",{"name":{"type":"string"},"instructions":{"type":"string"},"evidence":{"type":"array","items":{"type":"string"}}},["name","instructions","evidence"]),
+ "lab_recall_skill":("Read an unretired skill with usable evidence.",{"skill":{"type":"string"}},["skill"]),
+ "lab_retire_skill":("Retire a reusable skill.",{"skill":{"type":"string"}},["skill"]),
+ "lab_observe":("Freeze an operator-reported calibration observation.",{"case":{"type":"string"},"model":{"type":"string"},"confidence":{"type":"number"},"correct":{"type":"boolean"},"source":{"type":"string"}},["case","model","confidence","correct","source"]),
+ "lab_calibration":("Report Brier score and calibration error.",{"model":{"type":"string"}},["model"]),
+ "resource_configure":("Configure immutable mission accounting cap.",{"mission":{"type":"string"},"cap":{"type":"integer"}},["mission","cap"]),
+ "resource_reserve":("Reserve accounting units before external work.",{"mission":{"type":"string"},"key":{"type":"string"},"amount":{"type":"integer"}},["mission","key","amount"]),
+ "resource_settle":("Operator settles a reservation from inspected usage.",{"reservation":{"type":"string"},"actual":{"type":"integer"}},["reservation","actual"]),
+ "resource_status":("Inspect resource accounting balances.",{"mission":{"type":"string"}},["mission"]),
+})
+OP_ONLY.update(n for n in SCHEMAS if n.startswith(("lab_","resource_")))
+WORKER_ONLY={"claim_task","renew_lease","complete_task"}
+
+def tool_schema(name):
+    desc,props,required=SCHEMAS[name]
+    return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
+
+def allowed(name,role):
+    return name in SCHEMAS and (name not in OP_ONLY or role=="operator") and (name not in WORKER_ONLY or role in {"rakazo","infinitary"})
+
+def dispatch(k,role,name,a):
+    if not allowed(name,role): raise Forbidden("tool not permitted")
+    if not isinstance(a,dict): raise ValueError("arguments must be object")
+    _,props,required=SCHEMAS[name]
+    if set(a)-set(props) or set(required)-set(a): raise ValueError("unexpected or missing arguments")
+    if name.startswith("lab_"):
+        from .lab import Lab
+        lab=Lab(k)
+        return {"lab_campaign":lab.campaign,"lab_register_skill":lab.register_skill,"lab_recall_skill":lab.recall_skill,"lab_retire_skill":lab.retire_skill,"lab_observe":lab.observe,"lab_calibration":lab.calibration}[name](**a,actor=role)
+    if name.startswith("resource_"):
+        from .resources import Resources
+        r=Resources(k)
+        return {"resource_configure":r.configure,"resource_reserve":r.reserve,"resource_settle":r.settle,"resource_status":r.status}[name](**a,actor=role)
+    if name.startswith("recovery_"):
+        from .recovery import tick, incidents, replay
+        return {"recovery_tick":tick,"recovery_incidents":incidents,"recovery_replay":replay}[name](k,**a,actor=role)
+    if name.startswith("evolution_"):
+        from .evolution import Evolution
+        e=Evolution(k)
+        return {"evolution_status":e.status,"evolution_propose":e.propose,"evolution_activate":e.activate}[name](**a,actor=role)
+    if name.startswith("qualification_"):
+        from .qualification import Qualification
+        return {"qualification_freeze":Qualification(k).freeze,"qualification_run":Qualification(k).run}[name](**a,actor=role)
+    if name.startswith("cortex_"):
+        from .cortex import Cortex
+        return {"cortex_add":Cortex(k).add,"cortex_status":Cortex(k).status,"cortex_revoke":Cortex(k).revoke}[name](**a,actor=role)
+    if name=="submit_mission": return k.submit(a["spec"],a["idempotency_key"],role)
+    if name=="list_missions": return k.missions()
+    if name=="claim_task": return k.claim(role,role,a.get("seconds",300),a.get("local_inference",False))
+    if name=="renew_lease": return k.renew(a["mission"],a["task"],a["lease"],role,a.get("seconds",300))
+    if name=="complete_task": return k.finish(a["mission"],a["task"],a["lease"],role,a["success"],a["evidence"],a["summary"])
+    if name=="recall_memory": return k.recall(a["query"],a.get("as_of"),a.get("known_at"))
+    if name=="decide_task": k.decide(a["mission"],a["task"],a["spec_hash"],a["allow"],role); return {"ok":True}
+    if name=="verify_result": return k.verify_result(a["mission"],a["task"],a["result_hash"],a["accept"],a["source"],a["observation"],role)
+    if name=="reconcile_uncertain": return k.reconcile_uncertain(a["mission"],a["task"],a["spec_hash"],a["occurred"],a["source"],a["observation"],role)
+    if name=="rank_models":
+        if not isinstance(a["models"],list) or len(a["models"])>100 or not isinstance(a["required"],list): raise ValueError("invalid registry")
+        models=[Model(**{**m,"capabilities":frozenset(m["capabilities"])}) for m in a["models"]]
+        return rank_models(models,a["required"],a["sensitivity"],a["tokens"],a["max_cents"],a["max_ms"])
+    if name=="record_fact": return k.remember(a["subject"],a["predicate"],a["value"],a["source"],role,a.get("valid_from"))
+    if name=="verify_audit": return k.audit()
+    if name=="list_events": return k.events()
+    if name=="evaluate_candidate": return compare(**a)
+    raise Missing("unknown tool")
+
+def rpc(k,role,msg):
+    if not isinstance(msg,dict) or msg.get("jsonrpc")!="2.0" or not isinstance(msg.get("method"),str): return {"jsonrpc":"2.0","id":None,"error":{"code":-32600,"message":"Invalid Request"}}
+    mid=msg.get("id"); method=msg["method"]; p=msg.get("params",{})
+    if "id" not in msg: return None
+    def result(data): return {"jsonrpc":"2.0","id":mid,"result":data}
+    def error(code,message): return {"jsonrpc":"2.0","id":mid,"error":{"code":code,"message":message}}
+    if not isinstance(p,dict): return error(-32602,"invalid params")
+    if method=="initialize":
+        offered=p.get("protocolVersion"); ver=offered if offered in ("2025-03-26","2025-06-18","2025-11-25") else "2025-06-18"
+        return result({"protocolVersion":ver,"capabilities":{"tools":{}},"serverInfo":{"name":"atlas-control-plane","version":"0.4.0"}})
+    if method=="ping": return result({})
+    if method=="tools/list": return result({"tools":[tool_schema(n) for n in SCHEMAS if allowed(n,role)]})
+    if method=="tools/call":
+        try: value=dispatch(k,role,p.get("name"),p.get("arguments",{})); return result({"content":[{"type":"text","text":canonical(value)}]})
+        except (ValueError,TypeError,KeyError) as e: return result({"content":[{"type":"text","text":str(e)}],"isError":True})
+    return error(-32601,"method not found")
+
+def openapi():
+    paths={}
+    for n in SCHEMAS:
+        if n in OP_ONLY and not n.startswith(("recovery_","evolution_")) and n not in {"submit_mission","list_missions","recall_memory","verify_result","cortex_add","cortex_status","cortex_revoke","qualification_freeze","qualification_run"}: continue
+        s=tool_schema(n)
+        paths["/v1/"+n]={"post":{"operationId":n,"description":s["description"],"requestBody":{"required":True,"content":{"application/json":{"schema":s["inputSchema"]}}},"responses":{"200":{"description":"Tool result"},"400":{"description":"Invalid arguments"},"403":{"description":"Forbidden"},"409":{"description":"Conflict"}}}}
+    return {"openapi":"3.0.3","info":{"title":"ATLAS","version":"0.4.0"},"security":[{"bearerAuth":[]}],"components":{"securitySchemes":{"bearerAuth":{"type":"http","scheme":"bearer"}}},"paths":paths}
+
+def serve(k,tokens,host,port):
+    if len(set(tokens.values()))!=len(ROLES) or set(tokens)!=set(ROLES) or any(len(v)<32 for v in tokens.values()): raise ValueError("separate >=32-character tokens required")
+    class Handler(BaseHTTPRequestHandler):
+        server_version="ATLAS/0.4"
+        def log_message(self,*args): pass # do not log secrets or request data
+        def role(self):
+            auth=self.headers.get("Authorization","")
+            if not auth.startswith("Bearer "): return None
+            candidate=auth[7:]
+            return next((r for r,t in tokens.items() if hmac.compare_digest(candidate.encode(),t.encode())),None)
+        def reply(self,status,value=None,ctype="application/json"):
+            body=(canonical(value).encode() if ctype=="application/json" else value.encode()) if value is not None else b""
+            self.send_response(status); self.send_header("Content-Type",ctype); self.send_header("Content-Length",str(len(body))); self.send_header("Cache-Control","no-store"); self.send_header("X-Content-Type-Options","nosniff"); self.send_header("X-Frame-Options","DENY"); self.send_header("Referrer-Policy","no-referrer"); self.send_header("Content-Security-Policy","default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'"); self.end_headers(); self.wfile.write(body)
+        def valid_origin(self):
+            origin=self.headers.get("Origin")
+            return not origin or origin in (f"http://127.0.0.1:{self.server.server_port}",f"http://localhost:{self.server.server_port}")
+        def do_GET(self):
+            if not self.valid_origin(): return self.reply(403,{"error":"origin denied"})
+            path=urlsplit(self.path).path
+            if path=="/": return self.reply(200,Path(__file__).with_name("console.html").read_text(),"text/html; charset=utf-8")
+            if path=="/health": return self.reply(200,{"ok":True,"mode":"single-workspace prototype"})
+            if path=="/openapi.json": return self.reply(200,openapi())
+            if path=="/mcp": return self.reply(405,{"error":"POST JSON-RPC only"})
+            return self.reply(404,{"error":"not found"})
+        def do_POST(self):
+            if not self.valid_origin(): return self.reply(403,{"error":"origin denied"})
+            role=self.role()
+            if not role: return self.reply(401,{"error":"bearer token required"})
+            try:
+                if self.headers.get("Transfer-Encoding"): raise ValueError("transfer encoding unsupported")
+                n=int(self.headers.get("Content-Length","0"))
+                if not 0<n<=1048576: raise ValueError("request must be 1–1048576 bytes")
+                if self.headers.get("Content-Type","").split(";")[0].strip()!="application/json": raise ValueError("JSON required")
+                msg=json.loads(self.rfile.read(n),parse_constant=lambda s: (_ for _ in ()).throw(ValueError("nonfinite JSON")))
+                path=urlsplit(self.path).path
+                if path=="/mcp":
+                    answer=rpc(k,role,msg); return self.reply(200,answer) if answer is not None else self.reply(202)
+                if not path.startswith("/v1/"): return self.reply(404,{"error":"not found"})
+                return self.reply(200,dispatch(k,role,path[4:],msg))
+            except Forbidden as e: self.reply(403,{"error":str(e)})
+            except Missing as e: self.reply(404,{"error":str(e)})
+            except Conflict as e: self.reply(409,{"error":str(e)})
+            except (ValueError,TypeError,KeyError,UnicodeError) as e: self.reply(400,{"error":str(e)})
+            except Exception: self.reply(500,{"error":"internal error"})
+    class Server(ThreadingHTTPServer):
+        def get_request(self):
+            sock,addr=super().get_request(); sock.settimeout(15); return sock,addr
+    return Server((host,port),Handler)
+
+def main():
+    p=argparse.ArgumentParser(); p.add_argument("--db",default="state/atlas.db"); p.add_argument("--port",type=int,default=8765); p.add_argument("--tokens",default="state/tokens.json"); p.add_argument("--init-tokens",action="store_true"); args=p.parse_args()
+    os.umask(0o077); path=Path(args.tokens)
+    if args.init_tokens:
+        path.parent.mkdir(parents=True,exist_ok=True)
+        with path.open("x") as f: json.dump({r:secrets.token_urlsafe(32) for r in ROLES},f,indent=2)
+        print(f"Created {path}; keep private."); return
+    if path.stat().st_mode & 0o077: raise SystemExit("token file must be private (chmod 600)")
+    tokens=json.loads(path.read_text()); server=serve(Kernel(args.db),tokens,"127.0.0.1",args.port)
+    print(f"ATLAS console: http://127.0.0.1:{args.port} (loopback only)",flush=True)
+    try: server.serve_forever()
+    except KeyboardInterrupt: pass
+    finally: server.server_close()
+
+if __name__=="__main__": main()
