@@ -174,6 +174,9 @@ class Kernel:
             for t in db.execute("SELECT t.* FROM task t JOIN mission m ON t.mission=m.id WHERE t.status='queued' AND t.backend=? ORDER BY m.created,t.id",(backend,)).fetchall():
                 t=self.task(db,t["mission"],t["id"])
                 if t["status"]!="queued": continue
+                from .economy import Economy
+                try: Economy(self).guard(db,t["mission"])
+                except Conflict: continue
                 if principal is not None and t["mission"]!=mission_scope: continue
                 if principal is None and identities.protected(db,t["mission"],backend): continue
                 spec=json.loads(t["spec"]);
@@ -201,6 +204,8 @@ class Kernel:
             return None
     def _held(self,db,mid,tid,lease,actor,principal=None):
         t=self.task(db,mid,tid)
+        from .economy import Economy
+        Economy(self).guard(db,mid)
         if t["backend"]!=actor: raise Forbidden("backend identity mismatch")
         if not isinstance(lease,str) or t["status"]!="running" or t["expiry"]<=self.clock() or not secrets.compare_digest(t["lease"],digest(lease)): raise Conflict("lease expired, replaced or invalid")
         from .identity import Identities
@@ -241,6 +246,8 @@ class Kernel:
         evidence={"source":require_text(source,"source",2000),"observation":require_text(observation,"observation",12000)}
         with self.tx() as db:
             t=self.task(db,mid,tid)
+            from .economy import Economy
+            Economy(self).guard(db,mid)
             from .cortex import Cortex
             cortex=Cortex(self); cortex.install(db)
             if any(not cortex.check(db,n,self.clock())["usable"] for n in json.loads(t["spec"]).get("evidence_nodes",[])): raise Conflict("evidence invalidated")

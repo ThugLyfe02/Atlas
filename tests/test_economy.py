@@ -40,3 +40,17 @@ class EconomyTests(unittest.TestCase):
         self.e.configure(True,3,"operator");self.e.tick("operator")
         self.c.configure(False,10,100,"operator");self.e.tick("operator")
         self.assertIsNone(self.k.claim("rakazo","rakazo"))
+
+    def test_stop_without_scheduler_tick(self):
+        self.e.configure(True,3,"operator");mid=self.e.tick("operator")["missions"][0]
+        j=self.k.claim("rakazo","rakazo")
+        self.e.configure(False,3,"operator")
+        with self.assertRaises(Conflict):
+            self.k.renew(mid,j["task"]["id"],j["lease"],"rakazo")
+        with self.assertRaises(Conflict):
+            self.k.finish(mid,j["task"]["id"],j["lease"],"rakazo",True,[{"source":"fixture","observation":"fixture"}],"fixture")
+        self.assertIsNone(self.k.claim("infinitary","infinitary"))
+    def test_stale_unclaimed_without_scheduler_tick(self):
+        self.e.configure(True,3,"operator");self.e.tick("operator")
+        self.c.put("a",1,{**self.body,"stage":"won"},"operator")
+        self.assertIsNone(self.k.claim("rakazo","rakazo"))

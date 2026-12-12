@@ -23,6 +23,15 @@ class Economy:
             db.execute("INSERT INTO economy_policy VALUES(1,?,?,?) ON CONFLICT(slot) DO UPDATE SET enabled=excluded.enabled,cap=excluded.cap",(int(enabled),cap,used))
             self.k.event(db,actor,"economy.policy",{"enabled":enabled,"cap":cap})
         return {"enabled":enabled,"cap":cap,"used":used}
+    def guard(self,db,mission):
+        # Existing databases may not yet have enabled the economy.
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='economy_mission'").fetchone(): return
+        r=db.execute("SELECT e.state,e.revision,o.revision AS current_revision,o.body FROM economy_mission e JOIN crm_opportunity o ON o.id=e.opportunity WHERE e.mission=?",(mission,)).fetchone()
+        if not r: return
+        p=db.execute("SELECT enabled FROM economy_policy WHERE slot=1").fetchone()
+        c=db.execute("SELECT enabled FROM crm_policy WHERE slot=1").fetchone()
+        if r["state"]!="active" or r["revision"]!=r["current_revision"] or json.loads(r["body"])["stage"] in ("won","lost") or not p or not p[0] or not c or not c[0]:
+            raise Conflict("economy mission no longer authorized")
     def tick(self,actor):
         if actor not in ("operator","crm-scheduler"): raise Forbidden("scheduler only")
         with self.k.tx() as db:

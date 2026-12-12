@@ -123,6 +123,13 @@ SCHEMAS.update({
 })
 OP_ONLY.update(n for n in SCHEMAS if n.startswith("crm_"))
 
+SCHEMAS.update({
+ "economy_configure":("Set standing mission attempt reservation limits.",{"enabled":{"type":"boolean"},"cap":{"type":"integer"}},["enabled","cap"]),
+ "economy_tick":("Reconcile and admit bounded read-only CRM missions.",{},[]),
+ "economy_inventory":("Inspect economic mission states and reservations.",{},[]),
+})
+OP_ONLY.update(n for n in SCHEMAS if n.startswith("economy_"))
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -135,6 +142,10 @@ def dispatch(k,role,name,a):
     if not isinstance(a,dict): raise ValueError("arguments must be object")
     _,props,required=SCHEMAS[name]
     if set(a)-set(props) or set(required)-set(a): raise ValueError("unexpected or missing arguments")
+    if name.startswith("economy_"):
+        from .economy import Economy
+        e=Economy(k)
+        return {"economy_configure":e.configure,"economy_tick":e.tick,"economy_inventory":e.inventory}[name](**a,actor=role)
     if name.startswith("crm_"):
         from .crm import CRM
         c=CRM(k)
