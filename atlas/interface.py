@@ -190,6 +190,9 @@ OP_ONLY.add("reuse_inspect")
 SCHEMAS["succession_inspect"]=("Inspect evidence-qualified route succession metadata.",{"slot":{"type":"string"}},["slot"])
 OP_ONLY.add("succession_inspect")
 
+SCHEMAS["assurance_report"]=("Summarize journal-derived control evidence without certification.",{},[])
+OP_ONLY.add("assurance_report")
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -202,6 +205,9 @@ def dispatch(k,role,name,a):
     if not isinstance(a,dict): raise ValueError("arguments must be object")
     _,props,required=SCHEMAS[name]
     if set(a)-set(props) or set(required)-set(a): raise ValueError("unexpected or missing arguments")
+    if name=="assurance_report":
+        from .assurance_report import report
+        return report(k,role)
     if name=="succession_inspect":
         from .succession import Succession
         return Succession(k).inspect(**a,actor=role)

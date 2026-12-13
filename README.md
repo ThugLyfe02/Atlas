@@ -171,3 +171,8 @@ Loopback only; single trusted workspace, no tenant isolation. Protect credential
 ## Historical documentation
 
 The original README is retained verbatim at [docs/HISTORICAL-README.md](docs/HISTORICAL-README.md) for historical traceability; it contains obsolete statements and is not the current operating guide.
+
+
+## Institutional capital and operational qualification
+
+The latest foundation extends the canonical kernel with [intellectual capital](docs/INSTITUTIONAL-CAPITAL.md), [durable effect handoffs](docs/EFFECT-HANDOFF.md), [causal and semantic assurance](docs/CAUSAL-SEMANTIC.md), [operational intelligence and simulation](docs/OPERATIONAL-INTELLIGENCE.md), [capability compression](docs/CAPABILITY-REUSE.md), and [provider succession](docs/SUCCESSION.md). The [qualification gates](docs/QUALIFICATION-GATES.md) identify the actual executable foundations and the live evidence still required. These research receipts do not grant production authority.
