@@ -324,6 +324,9 @@ SCHEMAS.update({
 })
 OP_ONLY.update(("stress_capital_configure","stress_capital_designate"))
 
+SCHEMAS["capital_preservation_plan"]=("Prioritize unavailable intellectual assets by observed use and dependency impact.",{"limit":{"type":"integer"}},[])
+OP_ONLY.add("capital_preservation_plan")
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -340,6 +343,9 @@ def dispatch(k,role,name,a):
         from .stress_capital import StressCapital
         s=StressCapital(k)
         return (s.configure if name=="stress_capital_configure" else s.designate)(actor=role,**a)
+    if name=="capital_preservation_plan":
+        from .capital_preservation import CapitalPreservation
+        return CapitalPreservation(k).plan(actor=role,**a)
     if name=="intelligence_balance":
         from .intelligence_balance import report
         return report(k,role)

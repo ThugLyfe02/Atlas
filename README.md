@@ -248,3 +248,7 @@ Security may propose a replacement signed receipt set using `qualification_renew
 ### Private overlap audit and assurance-aware manifests
 
 An evaluator may pass a persistent `PrivateCohortLedger` to `evaluate_private` to reject previously reserved inputs even under a different cohort salt or case identity. The ledger stores HMACs of exact and NFKC/casefold/whitespace-normalized inputs with a stable evaluator-held 32-byte secret. It rejects namespace changes and reserves atomically before execution. It is local to the evaluator, optional, and cannot establish cross-evaluator or semantic independence. Keep the ledger and secret outside the shared repository. Asset manifests now include current assurance renewal generations, receipt identities and minimum policy, so an assurance change invalidates an old dependency manifest without changing the asset identity.
+
+## Intellectual capital preservation
+
+`capital_preservation_plan` persists a bounded content-addressed prioritization of locally unavailable, non-revoked Treasury assets. It derives actual invocation counts from verified journal events, traverses live descendant relationships without double-counting, and places assets with unavailable direct parents behind independently actionable candidates. It is a structural and utilization-based prioritization, not a causal or financial valuation, and never automatically renews or releases an asset.
