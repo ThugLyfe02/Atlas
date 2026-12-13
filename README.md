@@ -126,6 +126,12 @@ Both environment variables must be set to trusted absolute paths. Missing or inv
 
 The present experimental language is a small allowlist of deterministic text transforms, not arbitrary executable code or LLM optimization. Shared-host credentials do not prove organizational or physical evaluator independence. Exact duplicate detection does not establish semantic dataset independence. Attempt counts and transformation steps are cost proxies, not provider expenditure.
 
+## Portable intelligence and matched-budget research
+
+The operator API exposes `treasury_export`, which exports a redacted content-addressed program receipt without credentials, raw datasets or evidence bodies. `Portability.replay` verifies against a separately trusted expected digest and the original frozen corpus; replay is not current source validity or permission to deploy.
+
+`research_compare` executes breadth-first and stratified deterministic program search with identical candidate and evaluation-call budgets. It records actual comparisons, consumes the holdout once, and reports transform-step cost proxies, not provider billing or proof of general model improvement.
+
 ## Autonomous operations
 
 The local CRM accepts revision-fenced opportunities. Standing CRM, economy and institution policies are disabled until configured. The trusted scheduler can execute deterministic reviews, create bounded read-only research/review missions, and propose investigations from recorded failure classes.

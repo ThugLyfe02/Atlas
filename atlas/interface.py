@@ -150,6 +150,10 @@ OP_ONLY.add("frontier_inventory")
 SCHEMAS["meta_inventory"]=("Inspect controlled component ablations.",{},[])
 OP_ONLY.add("meta_inventory")
 
+SCHEMAS["treasury_export"]=("Export redacted qualified local program receipt.",{"asset":{"type":"string"}},["asset"])
+SCHEMAS["research_compare"]=("Compare two bounded search methods under matched evaluation-call budgets.",{"suite":{"type":"string"},"cap":{"type":"integer"}},["suite","cap"])
+OP_ONLY.update({"treasury_export","research_compare"})
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -168,6 +172,12 @@ def dispatch(k,role,name,a):
     if name=="frontier_inventory":
         from .frontier import Frontier
         return Frontier(k).inventory(role)
+    if name=="treasury_export":
+        from .portability import Portability
+        return Portability(k).export(**a,actor=role)
+    if name=="research_compare":
+        from .research_economics import ResearchEconomics
+        return ResearchEconomics(k).compare(**a,actor=role)
     if name.startswith("treasury_"):
         from .treasury import Treasury
         t=Treasury(k)
