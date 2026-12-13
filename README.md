@@ -188,3 +188,7 @@ ANTIBODY derives executable regression cases from recorded Frontier failures, re
 ## Capability conservation and evidence integrity
 
 Treasury nomination accepts an optional `conserve: true` for successor or repair programs. It replays critical historical competencies and extracted critical counterexamples across ancestral sources before fresh reproduction and again at release. A changed corpus or failed regression blocks release. This is opt-in because domain transfer may intentionally change the task contract; historical regressions are not counted as independent statistical evidence. CORTEX checks content hashes, parent edges and expiry projections during evidence validation.
+
+## Dependency-aware computation reuse
+
+The operator-only `cache_execute` runs a qualified local program and memoizes exact inputs against its content-addressed asset lineage and runtime version. Every request rechecks live evidence and ancestor revocation before lookup, including enabled conservation contracts. Cached results are never used for scientific qualification. The engine reports actual avoided transform invocations (step units), not GPU, latency or monetary savings. Cache storage is bounded and intended for non-sensitive local data.

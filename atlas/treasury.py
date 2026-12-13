@@ -181,6 +181,11 @@ class Treasury:
         if not all(c.check(db,x,self.k.clock())["usable"] for x in b["evidence"]): raise Conflict("evidence unavailable")
         if b["program"]!=n["candidate"] or not r["report"]["superiority_signal"]: raise Conflict("qualification mismatch")
         if b.get("parents",[])!=n.get("parents",[]): raise Conflict("lineage mismatch")
+        if n.get("conserve"):
+            from .conservation import check
+            sources=n.get("parents",[])+([n["repaired_from"]] if n.get("repaired_from") else [])
+            current=check(db,self.k,b["program"],sources)
+            if not current["passed"] or current!=r.get("conservation"): raise Conflict("conservation qualification stale")
         return b,r,n
     def _lineage(self,db,asset):
         seen=set(); active=set(); stack=[(asset,False)]
