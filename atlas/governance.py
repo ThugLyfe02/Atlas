@@ -46,6 +46,12 @@ class Governance:
     def dispatch(self,token,name,args):
         principal,role=self.authenticate(token)
         if not isinstance(args,dict): raise ValueError("object required")
+        if name in ("antibody_extract","antibody_repair"):
+            from .antibody import Antibody
+            required={"trial"} if name=="antibody_extract" else {"asset","suite","cap"}
+            if set(args)!=required:raise ValueError("invalid antibody arguments")
+            a=Antibody(self.k)
+            return (a.extract if name=="antibody_extract" else a.repair)(token,**args)
         if name=="linker_evaluate":
             from .linker import Linker
             if set(args)!={"assets","suite"}:raise ValueError("invalid linker arguments")

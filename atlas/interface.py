@@ -196,6 +196,9 @@ OP_ONLY.add("assurance_report")
 SCHEMAS["linker_inspect"]=("Inspect qualified component composition evidence.",{"trial":{"type":"string"}},["trial"])
 OP_ONLY.add("linker_inspect")
 
+SCHEMAS["antibody_inspect"]=("Inspect historical counterexample repair evidence.",{"repair":{"type":"string"}},["repair"])
+OP_ONLY.add("antibody_inspect")
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -208,6 +211,9 @@ def dispatch(k,role,name,a):
     if not isinstance(a,dict): raise ValueError("arguments must be object")
     _,props,required=SCHEMAS[name]
     if set(a)-set(props) or set(required)-set(a): raise ValueError("unexpected or missing arguments")
+    if name=="antibody_inspect":
+        from .antibody import Antibody
+        return Antibody(k).inspect(**a,actor=role)
     if name=="linker_inspect":
         from .linker import Linker
         return Linker(k).inspect(**a,actor=role)
