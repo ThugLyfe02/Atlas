@@ -339,6 +339,12 @@ SCHEMAS.update({
 })
 OP_ONLY.update(("qualification_lock_bind","qualification_lock_status"))
 
+SCHEMAS.update({
+ "debt_allocate":("Allocate bounded estimated recovery resources with live prerequisites.",{"options":{"type":"object"},"budget":{"type":"integer"}},["options","budget"]),
+ "debt_observe":("Measure current qualification against an immutable recovery plan.",{"plan":{"type":"string"}},["plan"])
+})
+OP_ONLY.update(("debt_allocate","debt_observe"))
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -365,6 +371,10 @@ def dispatch(k,role,name,a):
         from .stress_capital import StressCapital
         s=StressCapital(k)
         return (s.configure if name=="stress_capital_configure" else s.designate)(actor=role,**a)
+    if name in ("debt_allocate","debt_observe"):
+        from .debt_allocation import DebtAllocation
+        d=DebtAllocation(k)
+        return (d.plan if name=="debt_allocate" else d.observe)(actor=role,**a)
     if name=="capital_preservation_plan":
         from .capital_preservation import CapitalPreservation
         return CapitalPreservation(k).plan(actor=role,**a)

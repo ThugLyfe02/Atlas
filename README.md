@@ -252,3 +252,7 @@ An evaluator may pass a persistent `PrivateCohortLedger` to `evaluate_private` t
 ## Intellectual capital preservation
 
 `capital_preservation_plan` persists a bounded content-addressed prioritization of locally unavailable, non-revoked Treasury assets. It derives actual invocation counts from verified journal events, traverses live descendant relationships without double-counting, and places assets with unavailable direct parents behind independently actionable candidates. It is a structural and utilization-based prioritization, not a causal or financial valuation, and never automatically renews or releases an asset.
+
+## Dependency-aware research debt allocation
+
+`debt_allocate` accepts up to 16 unavailable asset IDs with estimated integer recovery costs and a budget. It exhaustively optimizes feasible recovery subsets against verified historical invocation counts, honoring all live ancestor prerequisites and excluding permanent revocations. Shared downstream assets are counted once. `debt_observe` records actual current qualification against the immutable plan; it does not infer causation or actual spend. No plan confers execution or release authority. Inventory is bounded to 256 assets; estimated restoration is conditional on successful independent requalification.
