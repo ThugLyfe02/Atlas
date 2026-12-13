@@ -205,6 +205,13 @@ OP_ONLY.add("cache_execute")
 SCHEMAS["mutation_inspect"]=("Inspect historical regression mutation sensitivity.",{"audit":{"type":"string"}},["audit"])
 OP_ONLY.add("mutation_inspect")
 
+SCHEMAS.update({
+ "research_event_claim":("Lease a durable research event.",{"seconds":{"type":"integer"}},["seconds"]),
+ "research_event_ack":("Acknowledge a fenced research delivery.",{"event":{"type":"string"},"fence":{"type":"string"}},["event","fence"]),
+ "research_event_status":("Inspect durable research delivery states.",{},[])
+})
+OP_ONLY.update(("research_event_claim","research_event_ack","research_event_status"))
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -217,6 +224,10 @@ def dispatch(k,role,name,a):
     if not isinstance(a,dict): raise ValueError("arguments must be object")
     _,props,required=SCHEMAS[name]
     if set(a)-set(props) or set(required)-set(a): raise ValueError("unexpected or missing arguments")
+    if name.startswith("research_event_"):
+        from .research_outbox import ResearchOutbox
+        o=ResearchOutbox(k)
+        return {"research_event_claim":o.claim,"research_event_ack":o.ack,"research_event_status":o.status}[name](**a,actor=role)
     if name=="mutation_inspect":
         from .mutation_lab import MutationLab
         return MutationLab(k).inspect(**a,actor=role)

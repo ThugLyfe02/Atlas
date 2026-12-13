@@ -208,3 +208,7 @@ Set trusted host environment variables `ATLAS_RESEARCH_MODEL_BASE` (explicit IPv
 ## Regression-constrained GEPA
 
 The operator may pass `parent` to `gepa_run`. The qualified parent supplies the actual baseline; inherited critical and approved regression constraints are frozen before search, counted in evaluation budgets, and checked again during settlement. Historical inputs are excluded from new cohorts. A successful parent-bound receipt automatically requires conservation and the same parent in Treasury. This remains a bounded local DSL, not a general model architecture optimizer.
+
+## Durable research delivery
+
+GEPA settlement and failure retirement now atomically emit content-addressed research events into a local transactional outbox. Operator operations `research_event_claim`, `research_event_ack`, and `research_event_status` expose bounded leases, redelivery, stale-fence rejection and idempotent acknowledgments. Delivery is at least once; downstream consumers must deduplicate by event ID and reconcile external effects separately. No external consumer or Temporal deployment is implied.

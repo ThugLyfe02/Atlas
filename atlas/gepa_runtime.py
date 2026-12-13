@@ -95,6 +95,8 @@ class GEPAResearch:
                 db.execute("CREATE TABLE IF NOT EXISTS gepa_campaign(id TEXT PRIMARY KEY,body TEXT NOT NULL)")
                 db.execute("INSERT INTO gepa_campaign VALUES (?,?)",(key,canonical(body)))
                 db.execute("UPDATE experiment_holdout SET report=? WHERE suite=?",(canonical({"id":key,"scope":body["scope"]}),suite))
+                from .research_outbox import ResearchOutbox
+                ResearchOutbox(self.k).emit(db,"gepa.completed",key)
                 self.k.event(db,actor,"gepa.executed",{"id":key,"suite":suite})
             return {"id":key,**body}
         except BaseException:
@@ -103,5 +105,7 @@ class GEPAResearch:
                 row=db.execute("SELECT report FROM experiment_holdout WHERE suite=?",(suite,)).fetchone()
                 if row and json.loads(row[0])==reservation:
                     db.execute("UPDATE experiment_holdout SET report=? WHERE suite=?",(canonical({**reservation,"scope":"GEPA failed; holdout retired"}),suite))
+                    from .research_outbox import ResearchOutbox
+                    ResearchOutbox(self.k).emit(db,"gepa.failed",suite)
                     self.k.event(db,actor,"gepa.failed",{"suite":suite,"reservation":reservation["reservation"]})
             raise
