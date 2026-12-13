@@ -2,6 +2,9 @@
 from .core import digest,Forbidden
 from .lab import verified_events
 GATES={
+ "adapter_admission":("adapter.bound","effect.reserved","effect.receipt"),
+ "shared_resources":("workspace_budget.configured","task.claimed"),
+ "cost_reconciliation":("cost.bound","cost.observed","cost.reconciled"),
  "durability":("mission.created","task.claimed","lease.expired"),
  "effect_accountability":("effect.reserved","effect.receipt","task.reconciled"),
  "research_conservation":("treasury.reproduced","treasury.released","regression.approved"),

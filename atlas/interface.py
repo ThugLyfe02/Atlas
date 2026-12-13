@@ -288,6 +288,12 @@ OP_ONLY.update(("workspace_budget_configure","workspace_budget_status"))
 SCHEMAS["cost_bind"]=("Bind a held resource reservation to provider and currency.",{"reservation":{"type":"string"},"provider":{"type":"string"},"currency":{"type":"string"}},["reservation","provider","currency"])
 OP_ONLY.add("cost_bind")
 
+SCHEMAS.update({
+ "execution_trace":("Inspect redacted mission trace and result integrity.",{"mission":{"type":"string"}},["mission"]),
+ "institutional_index":("Inspect current asset qualification and known evidence expiry.",{},[])
+})
+OP_ONLY.update(("execution_trace","institutional_index"))
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -300,6 +306,12 @@ def dispatch(k,role,name,a):
     if not isinstance(a,dict): raise ValueError("arguments must be object")
     _,props,required=SCHEMAS[name]
     if set(a)-set(props) or set(required)-set(a): raise ValueError("unexpected or missing arguments")
+    if name=="execution_trace":
+        from .execution_trace import trace
+        return trace(k,actor=role,**a)
+    if name=="institutional_index":
+        from .institutional_index import report
+        return report(k,role)
     if name=="cost_bind":
         from .cost_reconciliation import CostReconciliation
         return CostReconciliation(k).bind(**a,actor=role)
