@@ -157,6 +157,15 @@ OP_ONLY.update({"treasury_export","research_compare"})
 SCHEMAS["gepa_run"]=("Run optional GEPA local research under a bounded metric-call budget.",{"suite":{"type":"string"},"budget":{"type":"integer"}},["suite","budget"])
 OP_ONLY.add("gepa_run")
 
+SCHEMAS.update({
+ "capital_register":("Register evidence-linked intellectual property metadata.",{"asset":{"type":"string"},"owner":{"type":"string"},"license_ref":{"type":"string"},"artifact":{"type":"string"}},["asset","owner","license_ref","artifact"]),
+ "capital_freeze":("Freeze a paired economic qualification cohort.",{"asset":{"type":"string"},"cohort":{"type":"string"},"cases":{"type":"array","items":{"type":"object"}},"baseline":{"type":"string"},"candidate":{"type":"string"},"margin_bps":{"type":"integer"}},["asset","cohort","cases","baseline","candidate","margin_bps"]),
+ "capital_settle":("Record bounded paired outcomes without release authority.",{"trial":{"type":"string"},"rows":{"type":"array","items":{"type":"object"}},"evidence":{"type":"array","items":{"type":"string"}}},["trial","rows","evidence"]),
+ "capital_inspect":("Inspect capital and current evidence validity.",{"asset":{"type":"string"}},["asset"]),
+ "capital_quarantine":("Monotonically quarantine a capital record.",{"asset":{"type":"string"},"reason":{"type":"string"}},["asset","reason"])
+})
+OP_ONLY.update(n for n in SCHEMAS if n.startswith("capital_"))
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -169,6 +178,10 @@ def dispatch(k,role,name,a):
     if not isinstance(a,dict): raise ValueError("arguments must be object")
     _,props,required=SCHEMAS[name]
     if set(a)-set(props) or set(required)-set(a): raise ValueError("unexpected or missing arguments")
+    if name.startswith("capital_"):
+        from .capital import Capital
+        c=Capital(k)
+        return {"capital_register":c.register,"capital_freeze":c.freeze,"capital_settle":c.settle,"capital_inspect":c.inspect,"capital_quarantine":c.quarantine}[name](**a,actor=role)
     if name=="meta_inventory":
         from .meta_science import MetaScience
         return MetaScience(k).inventory(role)
