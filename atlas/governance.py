@@ -46,6 +46,10 @@ class Governance:
     def dispatch(self,token,name,args):
         principal,role=self.authenticate(token)
         if not isinstance(args,dict): raise ValueError("object required")
+        if name=="competence_measure":
+            from .competence_benchmark import CompetenceBenchmark
+            if set(args)!={"asset","suite"}:raise ValueError("invalid benchmark arguments")
+            return CompetenceBenchmark(self.k).run(token,**args)
         if name=="witness_attest":
             from .execution_witness import ExecutionWitness
             if set(args)!={"mission","task","result_hash","provider_ref","evidence"}:raise ValueError("invalid witness arguments")
