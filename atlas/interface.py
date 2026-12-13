@@ -459,6 +459,9 @@ OP_ONLY.update(("dependency_schedule_configure","dependency_schedule_tick","depe
 SCHEMAS["witness_quorum_accept"]=("Accept separately signed checkpoint endorsements against the pinned policy.",{"checkpoint":{"type":"object"},"receipts":{"type":"array"},"proof":{"type":"object"}},["checkpoint","receipts"])
 OP_ONLY.add("witness_quorum_accept")
 
+SCHEMAS["capability_frontier_select"]=("Inspect an eligible measured capability selection without changing mission bindings.",{"report":{"type":"string"}},["report"])
+OP_ONLY.add("capability_frontier_select")
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -474,6 +477,9 @@ def dispatch(k,role,name,a):
     if name in ("evaluator_mutation_audit","confidence_calibration"):
         from .evaluator_assurance import mutation_audit,calibration
         return mutation_audit() if name=="evaluator_mutation_audit" else calibration(**a)
+    if name=="capability_frontier_select":
+        from .capability_frontier import CapabilityFrontier
+        return CapabilityFrontier(k).select(actor=role,**a)
     if name=="pipeline_adaptive_execute":
         from .adaptive_pipeline import AdaptivePipeline
         return AdaptivePipeline(k).execute(actor=role,**a)
