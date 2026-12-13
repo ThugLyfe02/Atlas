@@ -57,9 +57,10 @@ def commitment(cases,salt):
     if not any(c["critical"] for c in cases):raise ValueError("critical case required")
     return digest({"salt":salt,"cases":sorted(cases,key=lambda c:c["id"])})
 
-def evaluate_private(challenge,cases,salt,private_path):
+def evaluate_private(challenge,cases,salt,private_path,audit=None):
     # Execute on evaluator host; never export case identities or raw examples.
     if commitment(cases,salt)!=challenge["commitment"]:raise Conflict("private commitment mismatch")
+    if audit is not None:audit.reserve(cases,salt)
     programs=challenge["baselines"];candidate=challenge["candidate"]
     reports=[]
     for baseline in programs:
