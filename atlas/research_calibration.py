@@ -57,7 +57,7 @@ class ResearchCalibration:
                 return {"id":old["id"],**b}
             plan=MethodologyAllocation(self.k).load(db,f["plan"]);t=Treasury(self.k)
             if set(plan["selected"])!=set(f["predictions"]):raise Conflict("forecast plan binding")
-            started=set();completed={};released=set();anchor=f["journal_head"]=="0"*64;frozen=False;head="0"*64
+            started=set();allocation_started=set();completed={};released=set();anchor=f["journal_head"]=="0"*64;frozen=False;head="0"*64
             for event,p in verified_events(db):
                 head=event["hash"]
                 if event["hash"]==f["journal_head"]:anchor=True
@@ -65,20 +65,24 @@ class ResearchCalibration:
                     if not anchor or frozen or event["prev"]!=f["journal_head"] or p.get("plan")!=f["plan"]:raise Conflict("forecast journal binding")
                     frozen=True;continue
                 if not frozen or event["ts"]>f["deadline"]:continue
-                if event["kind"]=="gepa.reserved" and p.get("suite") in f["predictions"]:started.add(p["suite"])
+                if event["kind"]=="gepa.reserved" and p.get("suite") in f["predictions"]:
+                    started.add(p["suite"])
+                    if p.get("allocation")==f["plan"]:allocation_started.add(p["suite"])
                 if event["kind"]=="gepa.executed" and p.get("suite") in f["predictions"]:
                     r=db.execute("SELECT body FROM gepa_campaign WHERE id=?",(p["id"],)).fetchone()
                     if not r:raise Missing("campaign absent")
                     c=json.loads(r[0])
                     if digest(c)!=p["id"] or c["suite"]!=p["suite"]:raise Conflict("campaign integrity")
-                    if c.get("allocation")==f["plan"]:completed[p["id"]]=p["suite"]
+                    if c.get("allocation")==f["plan"]:
+                        completed[p["id"]]=p["suite"]
+                        allocation_started.add(p["suite"])
                 if event["kind"]=="treasury.released":
                     a=t.load(db,"treasury_release",p["id"])
                     r=t.load(db,"treasury_reproduction",a["reproduction"])
                     n=t.load(db,"treasury_nomination",r["nomination"])
                     if n["campaign"] in completed and r["report"]["superiority_signal"]:released.add(completed[n["campaign"]])
             if not frozen:raise Conflict("forecast journal event missing")
-            rows=[{"suite":s,"forecast_bps":v,"released_by_deadline":s in released,"execution_observed":s in started,"allocation_completed":s in completed.values()} for s,v in sorted(f["predictions"].items())]
+            rows=[{"suite":s,"forecast_bps":v,"released_by_deadline":s in released,"execution_observed":s in started,"allocation_started":s in allocation_started,"allocation_completed":s in completed.values()} for s,v in sorted(f["predictions"].items())]
             body={"forecast":forecast,"plan":f["plan"],"rows":rows,"brier_score":brier(rows),"released":len(released),"not_started":sum(not r["execution_observed"] for r in rows),"journal_head":head,"scope":"frozen horizon delivery forecast; no causal or monetary claim"}
             key=digest(body);db.execute("INSERT INTO research_forecast_score VALUES (?,?,?)",(forecast,key,canonical(body)))
             self.k.event(db,actor,"research.forecast_scored",{"forecast":forecast,"id":key,"deadline":f["deadline"]})

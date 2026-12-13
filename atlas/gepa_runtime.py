@@ -99,7 +99,9 @@ class GEPAResearch:
             from .research_admission import ResearchAdmission
             ResearchAdmission(self.k).reserve(db,reservation["reservation"],budget)
             db.execute("INSERT INTO experiment_holdout VALUES (?,?)",(suite,canonical(reservation)))
-            self.k.event(db,actor,"gepa.reserved",{"suite":suite,"reservation":reservation["reservation"]})
+            payload={"suite":suite,"reservation":reservation["reservation"]}
+            if allocation is not None:payload["allocation"]=allocation
+            self.k.event(db,actor,"gepa.reserved",payload)
         try:
             visible=[c for c in cases if c["split"]!="holdout"]
             if adaptive and parent is None:

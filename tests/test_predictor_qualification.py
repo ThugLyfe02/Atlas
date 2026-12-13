@@ -28,6 +28,7 @@ class PredictorQualificationTests(unittest.TestCase):
                     db.execute("INSERT INTO methodology_allocation VALUES (?,?)",(key,canonical(body)))
                 return key
             window=q.freeze(p,60,60,300)["id"]
+            with self.assertRaises(Conflict):q.freeze(p,60,60,300)
             first=pred.freeze(allocation("first"),60,"operator")
             second=pred.freeze(allocation("second"),60,"operator")
             with self.assertRaises(Conflict):q.qualify(s,window)
@@ -39,6 +40,7 @@ class PredictorQualificationTests(unittest.TestCase):
             pred.audit(e,second["id"])
             result=q.qualify(s,window)
             self.assertEqual(result["metrics"]["forecasts"],2)
+            self.assertEqual(result["metrics"]["started"],0)
             self.assertFalse(result["metrics"]["eligible"])
             with self.assertRaises(Conflict):q.release(r,result["id"],["fixture"])
             with self.assertRaises(Forbidden):q.freeze(s,60,60,300)

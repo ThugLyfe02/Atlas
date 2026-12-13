@@ -72,6 +72,10 @@ class PredictorQualification:
             head="0"*64
             for row,_ in verified_events(db):head=row["hash"]
             now=self.k.clock()
+            for row in db.execute("SELECT id,body FROM predictor_window"):
+                prior=json.loads(row["body"])
+                if digest(prior)!=row["id"]:raise Conflict("window integrity")
+                if prior["horizon"]==horizon and prior["end"]>now:raise Conflict("overlapping predictor window")
             body={"proposer":p,"horizon":horizon,"start":now,"end":now+window_seconds,"max_age":max_age,"journal_head":head,"runtime":runtime(),"version":VERSION,"min_forecasts":MIN_FORECASTS,"min_suites":MIN_SUITES,"minimum_started_bps":8000,"relative_loss_reduction_bps":500,"authority":"none"}
             key=digest(body);db.execute("INSERT INTO predictor_window VALUES (?,?)",(key,canonical(body)))
             self.k.event(db,p,"predictor.window_frozen",{"id":key})
@@ -105,16 +109,28 @@ class PredictorQualification:
         if not row:raise Missing("prediction score absent")
         s=json.loads(row["body"])
         if digest(s)!=score_id or row["prediction"]!=prediction or s["prediction"]!=prediction:raise Conflict("prediction score binding")
-        _,outcome,features=p.load_score(db,record["forecast"],s["forecast_score"])
+        forecast,outcome,features=p.load_score(db,record["forecast"],s["forecast_score"])
+        scored=False;prediction_scored=False
+        for event,payload in verified_events(db):
+            if event["kind"]=="research.forecast_scored" and payload.get("forecast")==record["forecast"]:
+                if scored or payload.get("id")!=s["forecast_score"] or event["prev"]!=outcome["journal_head"] or event["ts"]<forecast["deadline"] or payload.get("deadline")!=forecast["deadline"]:raise Conflict("forecast outcome journal binding")
+                scored=True
+            if event["kind"]=="research.prediction_scored" and payload.get("prediction")==prediction:
+                if not scored or prediction_scored or payload.get("id")!=score_id:raise Conflict("prediction outcome journal binding")
+                prediction_scored=True
+        if not prediction_scored:raise Conflict("score journal evidence missing")
         expected=[]
         for r in outcome["rows"]:
             suite=r["suite"];e=record["estimates"][suite]
             expected.append({"suite":suite,"baseline_bps":e["baseline_bps"],"candidate_bps":e["candidate_bps"],"outcome":r["released_by_deadline"]})
         if s["rows"]!=expected:raise Conflict("score outcome mismatch")
-        started={r["suite"]:r["execution_observed"] for r in outcome["rows"]}
+        # Legacy scores have no allocation-specific reservation evidence. A
+        # completed allocation-bound campaign is sufficient for coverage.
+        started={r["suite"]:r.get("allocation_started",r["allocation_completed"]) for r in outcome["rows"]}
         rows=[{**r,"started":started[r["suite"]]} for r in expected]
         m=metrics([rows])
-        if s["baseline_brier"]!=m["baseline_brier"] or s["candidate_brier"]!=m["candidate_brier"]:raise Conflict("score loss mismatch")
+        delta=(m["candidate_loss_units"]-m["baseline_loss_units"])/(len(rows)*100000000)
+        if s["baseline_brier"]!=m["baseline_brier"] or s["candidate_brier"]!=m["candidate_brier"] or s["paired_loss_delta"]!=delta:raise Conflict("score loss mismatch")
         return record,rows
     def evaluate(self,db,window,b,reviewer):
         if b["runtime"]!=runtime() or b["version"]!=VERSION:raise Conflict("predictor runtime changed")
@@ -185,14 +201,15 @@ class PredictorQualification:
                     if digest(forecast)!=b["forecast"]:raise Conflict("drift forecast integrity")
                     if forecast["deadline"]<=now:predictions.append((event["id"],forecast["deadline"]))
             elif row["kind"]=="research.prediction_scored":scores[event["prediction"]]=event["id"]
-        recent=predictions[-DRIFT_WINDOW:];blocks=[];overdue=0
+        if len(predictions)>10000:raise Conflict("surveillance inventory bound")
+        recent=predictions[-DRIFT_WINDOW:];blocks=[]
+        overdue=sum(pred not in scores and now>=deadline+GRACE for pred,deadline in predictions)
         for pred,deadline in recent:
-            if pred not in scores:
-                overdue+=int(now>=deadline+GRACE);continue
+            if pred not in scores:continue
             _,rows=self.score_rows(db,pred,scores[pred]);blocks.append(rows)
         m=metrics(blocks)
         adverse=len(blocks)==DRIFT_WINDOW and (m["candidate_loss_units"]>m["baseline_loss_units"] or m["started"]*5<4*m["suites"])
-        return {"recent_matured":len(recent),"scored":len(blocks),"overdue_unscored":overdue,"adverse":adverse,"metrics":m,"blocked":bool(adverse or overdue),"scope":"recent observed loss and coverage, not proof of distribution shift"}
+        return {"recent_matured":len(recent),"scored":len(blocks),"all_matured_since_window":len(predictions),"overdue_unscored":overdue,"adverse":adverse,"metrics":m,"blocked":bool(adverse or overdue),"scope":"recent observed loss and coverage, not proof of distribution shift"}
     def validate(self,db,release):
         self.install(db);b=self.load(db,"predictor_release",release)
         if db.execute("SELECT 1 FROM predictor_revoked WHERE id=?",(release,)).fetchone():raise Conflict("predictor revoked")
