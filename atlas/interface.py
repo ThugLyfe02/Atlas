@@ -406,6 +406,9 @@ SCHEMAS.update({
 })
 OP_ONLY.update(("pipeline_cache_execute","pipeline_cache_purge"))
 
+SCHEMAS["methodology_yield"]=("Measure historical methodology derivation, qualified assets and observed reuse.",{},[])
+OP_ONLY.add("methodology_yield")
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -518,6 +521,9 @@ def dispatch(k,role,name,a):
     if name=="effect_enforce":
         from .effect_policy import EffectPolicy
         return EffectPolicy(k).enable(**a,actor=role)
+    if name=="methodology_yield":
+        from .methodology_yield import report
+        return report(k,role)
     if name=="capital_yield":
         from .capital_yield import report
         return report(k,role)

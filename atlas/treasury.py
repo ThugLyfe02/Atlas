@@ -80,7 +80,11 @@ class Treasury:
                 pb,_,_=self._usable(db,parent)
                 if b["baseline"]!=pb["program"]: raise Conflict("campaign baseline must equal parent program")
             body={"campaign":campaign,"proposer":principal,"baseline":b["baseline"],"candidate":b["candidate"],"source_suite":b["suite"],"authority":"none"}
-            if source=="gepa": body["optimizer"]="gepa"
+            if source=="gepa":
+                body["optimizer"]="gepa"
+                if b.get("methodology_selection") is not None:
+                    from .methodology_yield import provenance
+                    body["methodology_selection"]=provenance(db,self.k,b)
             if parents: body["parents"]=parents
             if conserve: body["conserve"]=True
             nid=digest(body)
@@ -91,6 +95,8 @@ class Treasury:
         self.install(db); f=Factory(self.k);f.install(db);Campaign(self.k).install(db)
         db.execute("CREATE TABLE IF NOT EXISTS treasury_pending(nomination TEXT PRIMARY KEY REFERENCES treasury_nomination(id),suite TEXT UNIQUE NOT NULL)")
         n=self.load(db,"treasury_nomination",nomination)
+        from .methodology_yield import source_guard
+        source_guard(db,self.k,n)
         if principal in (n["proposer"],n.get("source_evaluator")): raise Forbidden("independent fresh reproduction required")
         for parent in n.get("parents",[]): self._usable(db,parent)
         if n.get("optimizer")=="antibody":
@@ -208,6 +214,8 @@ class Treasury:
             g._guard(token,principal,role)(db);self.install(db)
             r=self.load(db,"treasury_reproduction",reproduction)
             n=self.load(db,"treasury_nomination",r["nomination"])
+            from .methodology_yield import source_guard
+            source_guard(db,self.k,n)
             if principal in (n["proposer"],r["evaluator"],n.get("source_evaluator")): raise Forbidden("separate release authority required")
             if not r["report"]["superiority_signal"]: raise Conflict("reproduction failed")
             if n.get("conserve"):
@@ -246,6 +254,8 @@ class Treasury:
         if db.execute("SELECT 1 FROM treasury_revoked WHERE id=?",(asset,)).fetchone(): raise Conflict("asset revoked")
         r=self.load(db,"treasury_reproduction",b["reproduction"])
         n=self.load(db,"treasury_nomination",r["nomination"])
+        from .methodology_yield import source_guard
+        source_guard(db,self.k,n)
         c=Cortex(self.k);c.install(db)
         if not all(c.check(db,x,self.k.clock())["usable"] for x in b["evidence"]): raise Conflict("evidence unavailable")
         if b["program"]!=n["candidate"] or not r["report"]["superiority_signal"]: raise Conflict("qualification mismatch")

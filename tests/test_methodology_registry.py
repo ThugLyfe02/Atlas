@@ -46,5 +46,21 @@ class MethodologyRegistryTests(unittest.TestCase):
                 with self.assertRaises(Conflict):GEPAResearch(k).run(fresh,300,"operator",methodology_slot="research")
                 out=GEPAResearch(k).run(fresh,310,"operator",methodology_slot="research")
                 self.assertEqual(out["methodology_selection"]["selection"],chosen["id"])
+            from atlas.treasury import Treasury
+            from atlas.cognitive_cache import CognitiveCache
+            from atlas.methodology_yield import report
+            treasury=Treasury(k)
+            nomination=treasury.nominate(p,out["id"])
+            reproduction_suite=f.freeze([dict(id="c"+str(i),input="z a "+str(i+1900),expected=str(i+1900)+" a z",critical=i==19,split="train" if i<5 else "validation" if i<10 else "holdout") for i in range(20)],"operator")
+            reproduction=treasury.reproduce(e,nomination,reproduction_suite)
+            asset=treasury.release(r,reproduction["id"],[ev])
+            CognitiveCache(k).execute(asset,["z a 1","z a 2"],"operator")
+            y=report(k,"operator")["methodologies"][0]
+            self.assertEqual(y["direct_assets"],[asset])
+            self.assertEqual(y["observed_direct_invocations"],2)
+            self.assertEqual(y["evaluation_calls"],70)
+            self.assertEqual(y["successful_reproductions"],1)
             selection.revoke(s,release["id"])
+            self.assertFalse(report(k,"operator")["methodologies"][0]["methodology_currently_qualified"])
+            self.assertEqual(treasury.recall(asset,"operator")["id"],asset)
             self.assertFalse(selection.status("research","operator")["currently_qualified"])
