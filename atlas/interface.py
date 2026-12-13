@@ -202,6 +202,9 @@ OP_ONLY.add("antibody_inspect")
 SCHEMAS["cache_execute"]=("Execute qualified deterministic program with dependency-aware exact reuse.",{"asset":{"type":"string"},"inputs":{"type":"array","items":{"type":"string"}}},["asset","inputs"])
 OP_ONLY.add("cache_execute")
 
+SCHEMAS["mutation_inspect"]=("Inspect historical regression mutation sensitivity.",{"audit":{"type":"string"}},["audit"])
+OP_ONLY.add("mutation_inspect")
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -214,6 +217,9 @@ def dispatch(k,role,name,a):
     if not isinstance(a,dict): raise ValueError("arguments must be object")
     _,props,required=SCHEMAS[name]
     if set(a)-set(props) or set(required)-set(a): raise ValueError("unexpected or missing arguments")
+    if name=="mutation_inspect":
+        from .mutation_lab import MutationLab
+        return MutationLab(k).inspect(**a,actor=role)
     if name=="cache_execute":
         from .cognitive_cache import CognitiveCache
         return CognitiveCache(k).execute(**a,actor=role)

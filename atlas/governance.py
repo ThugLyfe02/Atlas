@@ -46,6 +46,10 @@ class Governance:
     def dispatch(self,token,name,args):
         principal,role=self.authenticate(token)
         if not isinstance(args,dict): raise ValueError("object required")
+        if name=="mutation_audit":
+            from .mutation_lab import MutationLab
+            if set(args)!={"asset"}:raise ValueError("invalid mutation arguments")
+            return MutationLab(self.k).audit(token,**args)
         if name in ("antibody_extract","antibody_repair"):
             from .antibody import Antibody
             required={"trial"} if name=="antibody_extract" else {"asset","suite","cap"}

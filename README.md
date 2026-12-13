@@ -192,3 +192,7 @@ Treasury nomination accepts an optional `conserve: true` for successor or repair
 ## Dependency-aware computation reuse
 
 The operator-only `cache_execute` runs a qualified local program and memoizes exact inputs against its content-addressed asset lineage and runtime version. Every request rechecks live evidence and ancestor revocation before lookup, including enabled conservation contracts. Cached results are never used for scientific qualification. The engine reports actual avoided transform invocations (step units), not GPU, latency or monetary savings. Cache storage is bounded and intended for non-sensitive local data.
+
+## Regression sensitivity laboratory
+
+Evaluator-only `mutation_audit` executes deterministic deletion, substitution, insertion and adjacent-swap mutants against historical critical competency constraints. It records detected mutants, surviving mutants and counterexample fingerprints. Survivors are not assumed defective or equivalent; the score is raw historical corpus sensitivity, not an estimate of model reliability. Operator-only `mutation_inspect` revalidates evidence and corpus identity. No holdout or deployment authority is granted.
