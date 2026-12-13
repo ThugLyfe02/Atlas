@@ -1,0 +1,24 @@
+"""Evidence-first maturity rubric. Unknown gates never count as passed."""
+from .core import digest,Forbidden
+from .lab import verified_events
+GATES={
+ "durability":("mission.created","task.claimed","lease.expired"),
+ "effect_accountability":("effect.reserved","effect.receipt","task.reconciled"),
+ "research_conservation":("treasury.reproduced","treasury.released","regression.approved"),
+ "intelligence_economics":("capital.frozen","capital.settled"),
+ "provider_succession":("succession.proposed","succession.selected"),
+ "causal_research":("causal.proposed","causal.observed"),
+ "semantic_assurance":("semantic.frozen","semantic.evaluated"),
+}
+def maturity(k,actor):
+    if actor!="operator":raise Forbidden("operator only")
+    with k.tx() as db:
+        counts={};head="0"*64
+        for r,p in verified_events(db):
+            counts[r["kind"]]=counts.get(r["kind"],0)+1;head=r["hash"]
+        gates={}
+        for name,kinds in GATES.items():
+            observed=[x for x in kinds if counts.get(x,0)]
+            gates[name]={"observed":observed,"missing":sorted(set(kinds)-set(observed)),"activity_coverage_percent":round(100*len(observed)/len(kinds),1),"production_qualified":False}
+        body={"journal_head":head,"components":gates,"scope":"event-type activity coverage only; not engineering completion or control effectiveness","external_qualification":"unknown","deployment_authorized":False}
+        return {"id":digest(body),**body}

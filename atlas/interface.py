@@ -224,6 +224,13 @@ SCHEMAS.update({
 })
 OP_ONLY.update(("institutional_replay","disagreement_analyze"))
 
+SCHEMAS.update({
+ "asset_manifest":("Create a current local research dependency manifest.",{"asset":{"type":"string"}},["asset"]),
+ "asset_manifest_verify":("Verify a pinned local manifest.",{"asset":{"type":"string"},"expected":{"type":"string"}},["asset","expected"]),
+ "maturity_report":("Report journal-derived activity coverage without production claims.",{},[])
+})
+OP_ONLY.update(("asset_manifest","asset_manifest_verify","maturity_report"))
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -236,6 +243,12 @@ def dispatch(k,role,name,a):
     if not isinstance(a,dict): raise ValueError("arguments must be object")
     _,props,required=SCHEMAS[name]
     if set(a)-set(props) or set(required)-set(a): raise ValueError("unexpected or missing arguments")
+    if name in ("asset_manifest","asset_manifest_verify"):
+        from .asset_manifest import manifest,verify
+        return (manifest if name=="asset_manifest" else verify)(k,actor=role,**a)
+    if name=="maturity_report":
+        from .maturity import maturity
+        return maturity(k,role)
     if name=="institutional_replay":
         from .institutional_replay import replay
         return replay(k,actor=role,**a)
