@@ -52,6 +52,12 @@ class Governance:
             if set(args)!=required:raise ValueError("invalid package arguments")
             p=IntelligencePackages(self.k)
             return (p.publish if name=="package_publish" else p.revoke)(token,**args)
+        if name in ("methodology_freeze","methodology_evaluate","methodology_qualify","methodology_release"):
+            from .methodology_registry import MethodologyRegistry
+            required={"methodology_freeze":{"suites","budget"},"methodology_evaluate":{"plan","suite"},"methodology_qualify":{"plan"},"methodology_release":{"qualification","evidence"}}[name]
+            if set(args)!=required:raise ValueError("invalid methodology arguments")
+            m=MethodologyRegistry(self.k)
+            return {"methodology_freeze":m.freeze,"methodology_evaluate":m.evaluate,"methodology_qualify":m.qualify,"methodology_release":m.release}[name](token,**args)
         if name=="capability_qualify":
             from .capability_compiler import CapabilityCompiler
             if set(args)!={"plan","suite","min_correct_bps"}:raise ValueError("invalid compiler arguments")

@@ -1,0 +1,31 @@
+import tempfile
+import unittest
+from unittest.mock import patch
+from atlas.core import Kernel,Conflict,Forbidden
+from atlas.factory import Factory
+from atlas.governance import Governance
+from atlas.methodology_registry import MethodologyRegistry
+from atlas.methodology_trial import MethodologyTrial
+from atlas.cortex import Cortex
+
+class MethodologyRegistryTests(unittest.TestCase):
+    def test_preregistered_complete_independent_release(self):
+        with tempfile.TemporaryDirectory() as d:
+            k=Kernel(d+"/db");g=Governance(k);f=Factory(k);m=MethodologyRegistry(k)
+            p=g.issue("p","proposer",600,"operator");e=g.issue("e","evaluator",600,"operator");e2=g.issue("e2","evaluator",600,"operator");s=g.issue("s","security",600,"operator");r=g.issue("r","release",600,"operator")
+            suites=[]
+            for j in range(3):
+                suites.append(f.freeze([dict(id="c"+str(i),input="z a "+str(i+j*100),expected=str(i+j*100)+" a z",critical=i==19,split="train" if i<5 else "validation" if i<10 else "holdout") for i in range(20)],"operator"))
+            plan=m.freeze(p,suites,300)["id"]
+            with self.assertRaises(Conflict):MethodologyTrial(k).run(suites[0],300,"operator")
+            with self.assertRaises(Conflict):m.qualify(s,plan)
+            def optimize(rows,budget,adaptive=False):
+                return (["sort_words"] if adaptive else ["identity"]),50
+            with patch("atlas.gepa_runtime.optimize_local",side_effect=optimize):
+                for i,suite in enumerate(suites):m.evaluate(e if i<2 else e2,plan,suite)
+            q=m.qualify(s,plan)
+            self.assertTrue(q["eligible"])
+            ev=Cortex(k).add("fixture","fixture",[],600,"operator")["id"]
+            with self.assertRaises(Forbidden):m.release(s,q["id"],[ev])
+            release=m.release(r,q["id"],[ev])
+            self.assertFalse(release["automatic_selection"])

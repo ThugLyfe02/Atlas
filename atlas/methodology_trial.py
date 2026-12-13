@@ -21,11 +21,21 @@ class MethodologyTrial:
     def install(self,db):
         Factory(self.k).install(db);Campaign(self.k).install(db)
         db.execute("CREATE TABLE IF NOT EXISTS methodology_trial(id TEXT PRIMARY KEY,suite TEXT UNIQUE NOT NULL,body TEXT NOT NULL)")
-    def run(self,suite,budget,actor):
+    def run(self,suite,budget,actor,plan=None,token=None):
         if actor!="operator":raise Forbidden("operator only")
         if type(budget) is not int or not 200<=budget<=10000:raise ValueError("per-arm evaluation cap")
+        from .methodology_registry import MethodologyRegistry,runtime_manifest
+        from .governance import Governance
+        evaluator=None;guard=None
+        if plan is not None:
+            gov=Governance(self.k);evaluator,role=gov.authenticate(token)
+            if role!="evaluator":raise Forbidden("evaluator required")
+            guard=gov._guard(token,evaluator,role)
+        elif token is not None:raise ValueError("plan required")
         with self.k.tx() as db:
             self.install(db)
+            if guard:guard(db)
+            MethodologyRegistry(self.k).guard(db,plan,suite,budget,evaluator)
             if db.execute("SELECT 1 FROM experiment_holdout WHERE suite=?",(suite,)).fetchone():raise Conflict("holdout consumed")
             cases=Factory(self.k).load(db,"factory_suite",suite)["cases"]
             if len(cases)>100 or any(not isinstance(c["input"],str) or not isinstance(c["expected"],str) or len(c["input"])>1000 or len(c["expected"])>3000 for c in cases):raise ValueError("bounded text cohort")
@@ -56,8 +66,11 @@ class MethodologyTrial:
                 rows.append(dict(id=c["id"],baseline=a,candidate=z,baseline_cost=len(arms["fixed"]["program"]),candidate_cost=len(arms["adaptive"]["program"]),critical=c["critical"]))
             report=paired_gain(rows)
             body={"suite":suite,"budget_each":budget,"arms":arms,"order":order,"report":report,"correct":{"fixed":sum(r["baseline"] for r in rows),"adaptive":sum(r["candidate"] for r in rows)},"scope":"matched evaluation caps; actual calls and diagnostic search CPU separately reported","deployment_authorized":False}
+            if plan is not None:body.update(plan=plan,evaluator=evaluator,runtime=runtime_manifest())
             key=digest(body)
             with self.k.tx() as db:
+                if guard:guard(db)
+                MethodologyRegistry(self.k).guard(db,plan,suite,budget,evaluator)
                 row=db.execute("SELECT report FROM experiment_holdout WHERE suite=?",(suite,)).fetchone()
                 if not row or json.loads(row[0])!=reserve:raise Conflict("methodology reservation lost")
                 db.execute("INSERT INTO methodology_trial VALUES (?,?,?)",(key,suite,canonical(body)))

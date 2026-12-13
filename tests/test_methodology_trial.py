@@ -32,3 +32,14 @@ class MethodologyTrialTests(unittest.TestCase):
                 with self.assertRaises(RuntimeError):m.run(suite,300,"operator")
             self.assertEqual(a.status("operator")["charged"],600)
             with self.assertRaises(Conflict):m.run(suite,300,"operator")
+
+    @unittest.skipUnless(__import__("importlib").util.find_spec("gepa"),"optional GEPA runtime")
+    def test_actual_gepa_comparison(self):
+        with tempfile.TemporaryDirectory() as d:
+            k=Kernel(d+"/db")
+            cases=[dict(id="c"+str(i),input="z a "+str(i),expected=str(i)+" a z",critical=i==19,split="train" if i<5 else "validation" if i<10 else "holdout") for i in range(20)]
+            suite=Factory(k).freeze(cases,"operator")
+            r=MethodologyTrial(k).run(suite,1000,"operator")
+            self.assertEqual(r["correct"]["adaptive"],10)
+            self.assertTrue(r["report"]["superiority_signal"])
+            self.assertTrue(all(x["total_calls"]<=1000 for x in r["arms"].values()))
