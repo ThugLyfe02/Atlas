@@ -211,7 +211,12 @@ class Kernel:
                     Institution(self).guard(db,t["mission"])
                     from .qualification_lock import QualificationLock
                     QualificationLock(self).guard(db,t["mission"])
-                except Conflict: continue
+                    from .compiled_execution import CompiledExecution
+                    compiled=CompiledExecution(self)
+                    if compiled.bound(db,t["mission"],t["id"]):
+                        if principal is None:continue
+                        compiled.guard(db,t)
+                except (Conflict,Missing,Forbidden): continue
                 if principal is not None and t["mission"]!=mission_scope: continue
                 if principal is None and identities.protected(db,t["mission"],backend): continue
                 spec=json.loads(t["spec"]);
@@ -252,6 +257,8 @@ class Kernel:
         Institution(self).guard(db,mid)
         from .qualification_lock import QualificationLock
         QualificationLock(self).guard(db,mid)
+        from .compiled_execution import CompiledExecution
+        CompiledExecution(self).guard(db,t)
         if t["backend"]!=actor: raise Forbidden("backend identity mismatch")
         if not isinstance(lease,str) or t["status"]!="running" or t["expiry"]<=self.clock() or not secrets.compare_digest(t["lease"],digest(lease)): raise Conflict("lease expired, replaced or invalid")
         from .identity import Identities
@@ -285,6 +292,8 @@ class Kernel:
             if success:
                 from .qualified_execution import QualifiedExecution
                 if QualifiedExecution(self).bound(db,mid,tid):raise Conflict("use qualified execution path")
+                from .compiled_execution import CompiledExecution
+                if CompiledExecution(self).bound(db,mid,tid):raise Conflict("use compiled execution path")
                 from .effect_policy import EffectPolicy
                 EffectPolicy(self).guard_completion(db,t,principal)
             status=("verification" if json.loads(t["spec"]).get("verify") else "done") if success else ("failed" if json.loads(t["spec"])["effect"]=="read" else "uncertain")
@@ -314,6 +323,8 @@ class Kernel:
             if accept:
                 from .qualified_execution import QualifiedExecution
                 QualifiedExecution(self).verify_bound_result(db,t,result)
+                from .compiled_execution import CompiledExecution
+                CompiledExecution(self).verify(db,t,result)
                 from .execution_witness import ExecutionWitness
                 ExecutionWitness(self).guard(db,t,result_hash)
             status="done" if accept else "failed"

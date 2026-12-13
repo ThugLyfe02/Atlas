@@ -37,6 +37,10 @@ def build(k,token):
     def qualified_execute(mission:str,task:str,lease:str)->dict:
         """Execute only the prebound qualified local program on immutable inputs."""
         return identities.dispatch(token,"qualified_execute",dict(mission=mission,task=task,lease=lease))
+    @server.tool()
+    def compiled_execute(mission:str,task:str,lease:str)->dict:
+        """Execute the prebound qualified pipeline on immutable inputs."""
+        return identities.dispatch(token,"compiled_execute",dict(mission=mission,task=task,lease=lease))
     return server
 
 def main():

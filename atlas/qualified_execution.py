@@ -18,6 +18,8 @@ class QualifiedExecution:
         if actor!="operator":raise Forbidden("operator only")
         if not isinstance(inputs,list) or not 1<=len(inputs)<=100 or any(not isinstance(x,str) or len(x)>1000 for x in inputs):raise ValueError("bounded inputs")
         with self.k.tx() as db:
+            from .compiled_execution import CompiledExecution
+            if CompiledExecution(self.k).bound(db,mission,task):raise Conflict("compiled binding already exists")
             self.install(db);q=QualificationLock(self.k);lock=q.guard(db,mission)
             if not lock:raise Conflict("qualification lock required")
             t=self.k.task(db,mission,task);spec=json.loads(t["spec"])

@@ -49,6 +49,10 @@ class Identities:
     def dispatch(self,token,name,args):
         if not isinstance(args,dict): raise ValueError("object required")
         scope=self.authenticate(token); p=scope["principal"]; b=scope["backend"]; m=scope["mission"]
+        if name=="compiled_execute":
+            from .compiled_execution import CompiledExecution
+            if set(args)!={"mission","task","lease"}:raise ValueError("invalid compiled execution arguments")
+            return CompiledExecution(self.k).execute(token,**args)
         if name=="qualified_execute":
             from .qualified_execution import QualifiedExecution
             if set(args)!={"mission","task","lease"}:raise ValueError("invalid qualified execution arguments")

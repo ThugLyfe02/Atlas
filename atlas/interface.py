@@ -375,6 +375,9 @@ SCHEMAS.update({
 })
 OP_ONLY.update(("methodology_trial_run","methodology_trial_inspect"))
 
+SCHEMAS["compiled_task_bind"]=("Bind independently qualified composition to immutable task inputs.",{"mission":{"type":"string"},"task":{"type":"string"},"receipt":{"type":"string"},"inputs":{"type":"array"}},["mission","task","receipt","inputs"])
+OP_ONLY.add("compiled_task_bind")
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -390,6 +393,9 @@ def dispatch(k,role,name,a):
     if name in ("evaluator_mutation_audit","confidence_calibration"):
         from .evaluator_assurance import mutation_audit,calibration
         return mutation_audit() if name=="evaluator_mutation_audit" else calibration(**a)
+    if name=="compiled_task_bind":
+        from .compiled_execution import CompiledExecution
+        return CompiledExecution(k).bind(actor=role,**a)
     if name in ("capability_compile","capability_execute"):
         from .capability_compiler import CapabilityCompiler
         c=CapabilityCompiler(k)
