@@ -333,6 +333,12 @@ OP_ONLY.add("robust_portfolio")
 SCHEMAS["competence_inspect"]=("Inspect a local competence benchmark and revalidate eligibility.",{"receipt":{"type":"string"}},["receipt"])
 OP_ONLY.add("competence_inspect")
 
+SCHEMAS.update({
+ "qualification_lock_bind":("Bind an unstarted read mission to current research assurance and measured competence.",{"mission":{"type":"string"},"asset":{"type":"string"},"receipt":{"type":"string"},"min_correct_bps":{"type":"integer"}},["mission","asset","receipt","min_correct_bps"]),
+ "qualification_lock_status":("Revalidate a pinned mission qualification.",{"mission":{"type":"string"}},["mission"])
+})
+OP_ONLY.update(("qualification_lock_bind","qualification_lock_status"))
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -345,6 +351,10 @@ def dispatch(k,role,name,a):
     if not isinstance(a,dict): raise ValueError("arguments must be object")
     _,props,required=SCHEMAS[name]
     if set(a)-set(props) or set(required)-set(a): raise ValueError("unexpected or missing arguments")
+    if name in ("qualification_lock_bind","qualification_lock_status"):
+        from .qualification_lock import QualificationLock
+        q=QualificationLock(k)
+        return (q.bind if name=="qualification_lock_bind" else q.status)(actor=role,**a)
     if name=="competence_inspect":
         from .competence_benchmark import CompetenceBenchmark
         return CompetenceBenchmark(k).inspect(**a,actor=role)

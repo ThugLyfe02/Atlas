@@ -209,6 +209,8 @@ class Kernel:
                 try:
                     Economy(self).guard(db,t["mission"])
                     Institution(self).guard(db,t["mission"])
+                    from .qualification_lock import QualificationLock
+                    QualificationLock(self).guard(db,t["mission"])
                 except Conflict: continue
                 if principal is not None and t["mission"]!=mission_scope: continue
                 if principal is None and identities.protected(db,t["mission"],backend): continue
@@ -248,6 +250,8 @@ class Kernel:
         Economy(self).guard(db,mid)
         from .institution import Institution
         Institution(self).guard(db,mid)
+        from .qualification_lock import QualificationLock
+        QualificationLock(self).guard(db,mid)
         if t["backend"]!=actor: raise Forbidden("backend identity mismatch")
         if not isinstance(lease,str) or t["status"]!="running" or t["expiry"]<=self.clock() or not secrets.compare_digest(t["lease"],digest(lease)): raise Conflict("lease expired, replaced or invalid")
         from .identity import Identities
@@ -297,6 +301,8 @@ class Kernel:
             Economy(self).guard(db,mid)
             from .institution import Institution
             Institution(self).guard(db,mid)
+            from .qualification_lock import QualificationLock
+            QualificationLock(self).guard(db,mid)
             from .cortex import Cortex
             cortex=Cortex(self); cortex.install(db)
             if any(not cortex.check(db,n,self.clock())["usable"] for n in json.loads(t["spec"]).get("evidence_nodes",[])): raise Conflict("evidence invalidated")
