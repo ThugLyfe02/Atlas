@@ -79,7 +79,7 @@ Retrieve the 22 separately pinned submodules with `git submodule update --init`.
 | [in-toto](https://github.com/in-toto/in-toto) | Provenance | Source pin |
 | [MLflow](https://github.com/mlflow/mlflow) | Experiments | Source pin |
 | [OpenTelemetry Collector](https://github.com/open-telemetry/opentelemetry-collector) | Telemetry | Source pin |
-| [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk) | Interoperability | Source pin; custom local MCP implementation |
+| [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk) | Interoperability | Optional official SDK stdio bridge; dedicated runtime CI |
 | [React Flow](https://github.com/xyflow/xyflow) | Graph UI | Source pin |
 | [ECharts](https://github.com/apache/echarts) | Visualization | Source pin |
 | [Twenty](https://github.com/twentyhq/twenty) | CRM | Source pin; local CRM is separate |
@@ -141,6 +141,10 @@ python3 -m atlas.crm_scheduler --db state/atlas.db --ticks 100 --interval 60
 ```
 
 Configure policies through authenticated operator API operations first: `crm_configure`, `economy_configure`, `institution_configure`. Real worker execution and result verification are separate steps. The scheduler is bounded, not a deployed always-on service. No live Twenty sync, unsolicited messaging, external spending or autonomous permission expansion is provided.
+
+## Official MCP SDK bridge
+
+The pinned SDK's MCPServer API is used by `atlas.sdk_bridge`. The trusted local launcher supplies a mission-scoped workload token via `ATLAS_WORKLOAD_TOKEN` and an explicit database path. The bridge exposes only claim, renew and complete operations. It is not an operator server, does not listen on the network, and does not execute agent tools. Install the pinned SDK in its own environment with its locked dependencies. Dedicated CI exercises the real SDK client/server stdio transport; check the workflow outcome before claiming qualification. Actual Infinitary/Rakazo application interoperability remains separate.
 
 ## API and operator experience
 
