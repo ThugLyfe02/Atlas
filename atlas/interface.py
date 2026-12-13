@@ -193,6 +193,9 @@ OP_ONLY.add("succession_inspect")
 SCHEMAS["assurance_report"]=("Summarize journal-derived control evidence without certification.",{},[])
 OP_ONLY.add("assurance_report")
 
+SCHEMAS["linker_inspect"]=("Inspect qualified component composition evidence.",{"trial":{"type":"string"}},["trial"])
+OP_ONLY.add("linker_inspect")
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -205,6 +208,9 @@ def dispatch(k,role,name,a):
     if not isinstance(a,dict): raise ValueError("arguments must be object")
     _,props,required=SCHEMAS[name]
     if set(a)-set(props) or set(required)-set(a): raise ValueError("unexpected or missing arguments")
+    if name=="linker_inspect":
+        from .linker import Linker
+        return Linker(k).inspect(**a,actor=role)
     if name=="assurance_report":
         from .assurance_report import report
         return report(k,role)

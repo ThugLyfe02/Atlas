@@ -46,6 +46,10 @@ class Governance:
     def dispatch(self,token,name,args):
         principal,role=self.authenticate(token)
         if not isinstance(args,dict): raise ValueError("object required")
+        if name=="linker_evaluate":
+            from .linker import Linker
+            if set(args)!={"assets","suite"}:raise ValueError("invalid linker arguments")
+            return Linker(self.k).evaluate(token,**args)
         if name in ("succession_propose","succession_select"):
             from .succession import Succession
             required={"slot","primary","fallback","asset","trial"} if name=="succession_propose" else {"plan","expected_generation"}
