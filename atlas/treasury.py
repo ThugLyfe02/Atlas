@@ -24,9 +24,10 @@ class Treasury:
         b=json.loads(r[0])
         if digest(b)!=key: raise Conflict("treasury record integrity")
         return b
-    def nominate(self,token,campaign,parents=None):
+    def nominate(self,token,campaign,parents=None,conserve=False):
         g=Governance(self.k); principal,role=g.authenticate(token)
         if role!="proposer": raise Forbidden("proposer only")
+        if type(conserve) is not bool: raise ValueError("conserve flag")
         parents=[] if parents is None else parents
         if not isinstance(parents,list) or len(parents)>1 or any(not isinstance(x,str) for x in parents): raise ValueError("one optional parent")
         with self.k.tx() as db:
@@ -52,6 +53,7 @@ class Treasury:
                 if sorted(b["regressions"])!=sorted(i for i,_ in historical): raise Conflict("repair regression corpus changed")
                 if not all(transform(c["input"],b["candidate"])==c["expected"] for _,c in historical): raise Conflict("regression failed")
                 body={"campaign":campaign,"proposer":principal,"baseline":b["baseline"],"candidate":b["candidate"],"source_suite":b["suite"],"source_evaluator":b["evaluator"],"repaired_from":b["asset"],"regressions":b["regressions"],"optimizer":"antibody","authority":"none"}
+                if conserve: body["conserve"]=True
                 nid=digest(body)
                 cur=db.execute("INSERT OR IGNORE INTO treasury_nomination VALUES (?,?)",(nid,canonical(body)))
                 if cur.rowcount:self.k.event(db,principal,"treasury.nominated",{"id":nid})
@@ -63,6 +65,7 @@ class Treasury:
                 programs=[self._usable(db,a)[0]["program"] for a in parents]
                 if [s for program in programs for s in program]!=b["candidate"]: raise Conflict("composition mismatch")
                 body={"campaign":campaign,"proposer":principal,"baseline":programs[0],"baselines":programs,"candidate":b["candidate"],"source_suite":b["suite"],"source_evaluator":b["evaluator"],"parents":parents,"optimizer":"linker","authority":"none"}
+                if conserve: body["conserve"]=True
                 nid=digest(body)
                 cur=db.execute("INSERT OR IGNORE INTO treasury_nomination VALUES (?,?)",(nid,canonical(body)))
                 if cur.rowcount:self.k.event(db,principal,"treasury.nominated",{"id":nid})
@@ -74,6 +77,7 @@ class Treasury:
             body={"campaign":campaign,"proposer":principal,"baseline":b["baseline"],"candidate":b["candidate"],"source_suite":b["suite"],"authority":"none"}
             if source=="gepa": body["optimizer"]="gepa"
             if parents: body["parents"]=parents
+            if conserve: body["conserve"]=True
             nid=digest(body)
             cur=db.execute("INSERT OR IGNORE INTO treasury_nomination VALUES (?,?)",(nid,canonical(body)))
             if cur.rowcount:self.k.event(db,principal,"treasury.nominated",{"id":nid})
@@ -92,6 +96,12 @@ class Treasury:
                 if sorted(n["regressions"])!=sorted(i for i,_ in historical): raise Conflict("repair regression corpus changed")
                 if not all(transform(c["input"],n["candidate"])==c["expected"] for _,c in historical): raise Conflict("regression failed")
                 repair.exclude(db,n["repaired_from"],suite,historical)
+            conservation=None
+            if n.get("conserve"):
+                from .conservation import check
+                sources=n.get("parents",[])+([n["repaired_from"]] if n.get("repaired_from") else [])
+                conservation=check(db,self.k,n["candidate"],sources)
+                if not conservation["cases"] or not conservation["passed"]: raise Conflict("critical competency conservation failed")
             if suite==n["source_suite"]: raise Conflict("fresh cohort required")
             original=f.load(db,"factory_suite",n["source_suite"])["cases"]
             new=f.load(db,"factory_suite",suite)["cases"]
@@ -121,6 +131,7 @@ class Treasury:
                 report["superiority_signal"]=all(x["superiority_signal"] and x["p_one_sided"]<=.05/len(comparisons) for x in comparisons)
             b={"nomination":nomination,"suite":suite,"evaluator":principal,"rows":rows,"report":report,"scope":"deterministic local reproduction","cost_units":"transform steps","deployment_authorized":False}
             if comparisons: b["component_comparisons"]=comparisons
+            if conservation is not None: b["conservation"]=conservation
             rid=digest(b)
             db.execute("INSERT INTO treasury_reproduction VALUES (?,?,?,?)",(rid,nomination,suite,canonical(b)))
             db.execute("INSERT INTO experiment_holdout VALUES (?,?)",(suite,canonical({"id":rid,"scope":b["scope"]})))
@@ -136,6 +147,11 @@ class Treasury:
             n=self.load(db,"treasury_nomination",r["nomination"])
             if principal in (n["proposer"],r["evaluator"],n.get("source_evaluator")): raise Forbidden("separate release authority required")
             if not r["report"]["superiority_signal"]: raise Conflict("reproduction failed")
+            if n.get("conserve"):
+                from .conservation import check
+                sources=n.get("parents",[])+([n["repaired_from"]] if n.get("repaired_from") else [])
+                conservation=check(db,self.k,n["candidate"],sources)
+                if not conservation["passed"] or conservation!=r.get("conservation"): raise Conflict("conservation corpus changed")
             for parent in n.get("parents",[]): self._usable(db,parent)
             c=Cortex(self.k);c.install(db)
             if not all(c.check(db,x,self.k.clock())["usable"] for x in evidence): raise Conflict("evidence unavailable")

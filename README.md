@@ -184,3 +184,7 @@ The governance operation `linker_evaluate` composes two or three qualified local
 ## Counterexample-guided repair
 
 ANTIBODY derives executable regression cases from recorded Frontier failures, reproduces the original failed output, and searches the bounded local DSL for candidates satisfying all extracted regressions. Historical source cohorts are excluded from fresh evaluation; failed search attempts are preserved. Governance operations `antibody_extract` and `antibody_repair` are evaluator-only; `antibody_inspect` is operator-only. Eligible repair evidence may enter separate Treasury nomination, reproduction and release as a newly qualified root with historical repaired-from provenance, never restoring the revoked source. Historical regression and ancestry inputs remain excluded from fresh qualification. No deployment authority is granted.
+
+## Capability conservation and evidence integrity
+
+Treasury nomination accepts an optional `conserve: true` for successor or repair programs. It replays critical historical competencies and extracted critical counterexamples across ancestral sources before fresh reproduction and again at release. A changed corpus or failed regression blocks release. This is opt-in because domain transfer may intentionally change the task contract; historical regressions are not counted as independent statistical evidence. CORTEX checks content hashes, parent edges and expiry projections during evidence validation.

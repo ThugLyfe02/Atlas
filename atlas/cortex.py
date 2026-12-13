@@ -18,10 +18,15 @@ class Cortex:
     def _operator(self,actor):
         if actor!='operator': raise Forbidden('operator only')
     def _ancestors(self,db,node):
-        return db.execute('''WITH RECURSIVE ancestors(id) AS (SELECT ? UNION SELECT e.parent FROM cortex_edge e JOIN ancestors a ON e.child=a.id) SELECT n.id,n.expires,r.reason FROM ancestors a JOIN cortex_node n ON n.id=a.id LEFT JOIN cortex_revoked r ON r.id=n.id ORDER BY n.id''',(node,)).fetchall()
+        return db.execute('''WITH RECURSIVE ancestors(id) AS (SELECT ? UNION SELECT e.parent FROM cortex_edge e JOIN ancestors a ON e.child=a.id) SELECT n.id,n.body,n.created,n.expires,r.reason FROM ancestors a JOIN cortex_node n ON n.id=a.id LEFT JOIN cortex_revoked r ON r.id=n.id ORDER BY n.id''',(node,)).fetchall()
     def check(self,db,node,now):
         rows=self._ancestors(db,node)
         if not any(r['id']==node for r in rows): raise Missing('unknown evidence node')
+        for r in rows:
+            body=json.loads(r["body"])
+            edges=sorted(x[0] for x in db.execute("SELECT parent FROM cortex_edge WHERE child=?",(r["id"],)))
+            if digest(body)!=r["id"] or body["parents"]!=edges or body["created"]!=r["created"] or body["created"]+body["ttl_seconds"]!=r["expires"]:
+                raise Conflict("evidence integrity failure")
         blockers=[{'id':r['id'],'reason':r['reason'] or 'expired'} for r in rows if r['reason'] is not None or r['expires']<=now]
         return {'id':node,'usable':not blockers,'blockers':blockers}
     def add(self,claim,source,parents,ttl_seconds,actor):
