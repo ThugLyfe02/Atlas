@@ -46,6 +46,10 @@ class Governance:
     def dispatch(self,token,name,args):
         principal,role=self.authenticate(token)
         if not isinstance(args,dict): raise ValueError("object required")
+        if name=="shadow_review":
+            from .promotion_gate import PromotionGate
+            if set(args)!={"result","accepted","evidence"}:raise ValueError("invalid review arguments")
+            return PromotionGate(self.k).review(token,**args)
         if name in ("shadow_freeze","shadow_execute"):
             from .shadow_campaign import ShadowCampaign
             required={"baseline","candidate","suite"} if name=="shadow_freeze" else {"plan"}

@@ -7,6 +7,7 @@ from atlas.governance import Governance
 from atlas.cortex import Cortex
 from atlas.treasury import Treasury
 from atlas.shadow_campaign import ShadowCampaign
+from atlas.promotion_gate import PromotionGate
 class ShadowTests(unittest.TestCase):
     def test_frozen_execution(self):
         with tempfile.TemporaryDirectory() as d:
@@ -25,6 +26,11 @@ class ShadowTests(unittest.TestCase):
             result=s.execute(e,plan)
             self.assertFalse(result["research_eligible"])
             self.assertFalse(result["deployment_authorized"])
+            gate=PromotionGate(k);sec=g.issue("sec","security",600,"operator")
+            with self.assertRaises(Forbidden):gate.review(e,result["id"],True,[ev])
+            with self.assertRaises(Conflict):gate.review(sec,result["id"],True,[ev])
+            gate.review(sec,result["id"],False,[ev])
+            self.assertFalse(gate.inspect(result["id"],"operator")["research_review_eligible"])
             self.assertTrue(result["conservation"]["passed"])
             with self.assertRaises(Conflict):s.execute(e,plan)
             with self.assertRaises(Conflict):s.freeze(p,a,b,suite(0))
