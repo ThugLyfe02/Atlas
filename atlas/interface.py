@@ -176,6 +176,14 @@ SCHEMAS.update({
 })
 OP_ONLY.update(n for n in SCHEMAS if n.startswith("causal_"))
 
+SCHEMAS.update({
+ "operational_snapshot":("Capture verified journal and task state metrics.",{},[]),
+ "operational_compare":("Compare two journal-anchored observations.",{"earlier":{"type":"string"},"later":{"type":"string"}},["earlier","later"]),
+ "operational_capacity":("Inspect current eligible economic observations.",{"asset":{"type":"string"}},["asset"]),
+ "operational_simulate":("Run a bounded FIFO queue counterfactual.",{"work":{"type":"array"},"scenarios":{"type":"array"}},["work","scenarios"])
+})
+OP_ONLY.update(n for n in SCHEMAS if n.startswith("operational_"))
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -188,6 +196,11 @@ def dispatch(k,role,name,a):
     if not isinstance(a,dict): raise ValueError("arguments must be object")
     _,props,required=SCHEMAS[name]
     if set(a)-set(props) or set(required)-set(a): raise ValueError("unexpected or missing arguments")
+    if name.startswith("operational_"):
+        from .operational_intelligence import OperationalIntelligence,simulate_queue
+        if name=="operational_simulate":return simulate_queue(**a)
+        o=OperationalIntelligence(k)
+        return {"operational_snapshot":o.snapshot,"operational_compare":o.compare,"operational_capacity":o.capacity}[name](**a,actor=role)
     if name.startswith("causal_"):
         from .causal import Causal
         c=Causal(k)
