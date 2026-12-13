@@ -28,6 +28,8 @@ class TenantCheckpoint:
         self._mac(key,{})
         with self.vault.registry.tx() as db:
             self.vault.install(db)
+            from .tenant_recovery_policy import TenantRecoveryPolicy
+            TenantRecoveryPolicy(self.vault).guard_plaintext(db,tenant)
             row=db.execute("SELECT * FROM tenant_registry WHERE id=?",(tenant,)).fetchone()
             if not row:raise Missing("tenant absent")
             k=self.vault._row_workspace(row);self.vault._private_dir(self.root)
@@ -48,6 +50,8 @@ class TenantCheckpoint:
         if not isinstance(name,str) or len(name)!=55 or not name.endswith(".sqlite") or any(x not in "0123456789abcdef" for x in name[:-7]):raise Conflict("backup identity")
         with self.vault.registry.tx() as db:
             self.vault.install(db)
+            from .tenant_recovery_policy import TenantRecoveryPolicy
+            TenantRecoveryPolicy(self.vault).guard_plaintext(db,tenant)
             row=db.execute("SELECT directory FROM tenant_registry WHERE id=?",(tenant,)).fetchone()
             if not row or row[0]!=b["directory"]:raise Conflict("tenant registry binding")
             self.vault._private_dir(self.root)

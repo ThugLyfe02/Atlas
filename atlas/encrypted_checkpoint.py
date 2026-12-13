@@ -91,4 +91,6 @@ class EncryptedCheckpoint(TenantCheckpoint):
                 if not verify_anchor(recovered,h["anchor"],mac) or not recovered.audit()["valid"]:raise Conflict("journal integrity")
                 with recovered.tx() as rdb:
                     if rdb.execute("PRAGMA integrity_check").fetchone()[0]!="ok" or rdb.execute("PRAGMA foreign_key_check").fetchone():raise Conflict("database integrity")
+            # Record only successful, authenticated rehearsals; bind to exact ciphertext.
+            self.vault.registry.event(db,actor,"tenant.encrypted_rehearsed",{"tenant":tenant,"cipher_sha256":receipt["cipher_sha256"]})
             return {"tenant":tenant,"verified":True,"encrypted":True,"live_restored":False}
