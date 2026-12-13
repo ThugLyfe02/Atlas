@@ -1,0 +1,3 @@
+# Recovery point and compound failure qualification
+The recovery oracle checks an isolated recovered journal against a trusted HMAC-authenticated acknowledged prefix. A shorter journal is not assumed to be a valid prefix; the report gives a minimum event-count deficit, not a time-based RPO or complete recovered state guarantee. Never overwrite a live database.
+The compound catastrophe fixture exercises simultaneous circuit containment, evidence withdrawal, ordinary attempt exhaustion, recovery reservation, incident triage and old/new backup comparison. It runs in a temporary directory with synthetic data. It does not test an actual remote outage or external storage failure. Run python -m scripts.compound_catastrophe or the normal regression suite.
