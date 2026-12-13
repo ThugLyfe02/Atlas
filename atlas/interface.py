@@ -315,6 +315,9 @@ SCHEMAS.update({
 })
 OP_ONLY.update(("solvency_configure","solvency_inspect"))
 
+SCHEMAS["intelligence_balance"]=("Inspect current intellectual asset counts and unresolved qualification obligations.",{},[])
+OP_ONLY.add("intelligence_balance")
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -327,6 +330,9 @@ def dispatch(k,role,name,a):
     if not isinstance(a,dict): raise ValueError("arguments must be object")
     _,props,required=SCHEMAS[name]
     if set(a)-set(props) or set(required)-set(a): raise ValueError("unexpected or missing arguments")
+    if name=="intelligence_balance":
+        from .intelligence_balance import report
+        return report(k,role)
     if name in ("solvency_configure","solvency_inspect"):
         from .intelligence_solvency import IntelligenceSolvency
         s=IntelligenceSolvency(k)

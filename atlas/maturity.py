@@ -2,6 +2,10 @@
 from .core import digest,Forbidden
 from .lab import verified_events
 GATES={
+ "functional_solvency":("solvency.configured",),
+ "mission_containment":("circuit.opened","circuit.closed"),
+ "execution_witness":("witness.enabled","witness.attested"),
+ "qualification_renewal":("qualification.renewed",),
  "adapter_admission":("adapter.bound","effect.reserved","effect.receipt"),
  "shared_resources":("workspace_budget.configured","task.claimed"),
  "cost_reconciliation":("cost.bound","cost.observed","cost.reconciled"),
