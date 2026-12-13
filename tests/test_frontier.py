@@ -35,3 +35,25 @@ class FrontierTests(unittest.TestCase):
         with self.assertRaises(Conflict):self.t.recall(self.a,"operator")
     def test_role(self):
         with self.assertRaises(Forbidden):self.f.evaluate(self.p,self.a,self.suite(200))
+
+    def test_gateway(self):
+        from atlas.interface import dispatch
+        result=Governance(self.k).dispatch(self.e,"frontier_evaluate",{"asset":self.a,"suite":self.suite(200)})
+        self.assertEqual(dispatch(self.k,"operator","frontier_inventory",{})[0]["id"],result["id"])
+        with self.assertRaises(Forbidden):dispatch(self.k,"rakazo","frontier_inventory",{})
+    def test_parent_baseline_guard(self):
+        c=Campaign(self.k).run(self.suite(200),["identity"],50,"operator")["id"]
+        with self.assertRaises(Conflict):self.t.nominate(self.p,c,[self.a])
+    def test_descendant_revocation(self):
+        parent=self.t.recall(self.a,"operator")["program"]
+        # A new cohort requires sorting in addition to normalization.
+        def cohort(offset):
+            return Factory(self.k).freeze([dict(id="d"+str(i),input="  Z ITEM "+str(i+offset)+"  ",expected=str(i+offset)+" item z",critical=i==19,split="train" if i<5 else "validation" if i<10 else "holdout") for i in range(20)],"operator")
+        c=Campaign(self.k).run(cohort(300),parent,100,"operator")["id"]
+        n=self.t.nominate(self.p,c,[self.a])
+        r=self.t.reproduce(self.e,n,cohort(400))
+        ev=Cortex(self.k).add("child fixture","fixture",[],600,"operator")["id"]
+        child=self.t.release(self.r,r["id"],[ev])
+        self.assertIn(self.a,self.t.recall(child,"operator")["lineage"])
+        self.t.revoke(self.a,"operator")
+        with self.assertRaises(Conflict):self.t.recall(child,"operator")

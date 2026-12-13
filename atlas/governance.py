@@ -46,11 +46,15 @@ class Governance:
     def dispatch(self,token,name,args):
         principal,role=self.authenticate(token)
         if not isinstance(args,dict): raise ValueError("object required")
+        if name=="frontier_evaluate":
+            from .frontier import Frontier
+            if set(args)!={"asset","suite"}: raise ValueError("invalid frontier arguments")
+            return Frontier(self.k).evaluate(token,**args)
         if name in ("treasury_nominate","treasury_reproduce","treasury_release"):
             from .treasury import Treasury
             treasury=Treasury(self.k)
             required={"treasury_nominate":{"campaign"},"treasury_reproduce":{"nomination","suite"},"treasury_release":{"reproduction","evidence"}}[name]
-            if set(args)!=required: raise ValueError("invalid treasury arguments")
+            if set(args)!=required and not (name=="treasury_nominate" and set(args)==required|{"parents"}): raise ValueError("invalid treasury arguments")
             return {"treasury_nominate":treasury.nominate,"treasury_reproduce":treasury.reproduce,"treasury_release":treasury.release}[name](token,**args)
         t=Tribunal(self.k)
         guard=self._guard(token,principal,role)

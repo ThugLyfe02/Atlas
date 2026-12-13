@@ -21,8 +21,7 @@ class Frontier:
         Campaign(self.k).install(db)
         db.execute("CREATE TABLE IF NOT EXISTS frontier_trial(id TEXT PRIMARY KEY,asset TEXT NOT NULL REFERENCES treasury_release(id),suite TEXT NOT NULL UNIQUE,body TEXT NOT NULL)")
     def _check(self,db,asset):
-        Treasury(self.k)._usable(db,asset)
-        return [asset]
+        return Treasury(self.k)._lineage(db,asset)
     def evaluate(self,token,asset,suite):
         g=Governance(self.k);principal,role=g.authenticate(token)
         if role!="evaluator": raise Forbidden("evaluator only")
@@ -39,7 +38,8 @@ class Frontier:
             for aid in ancestors:
                 _,ar,an=t._usable(db,aid)
                 prior.update((ar["suite"],an["source_suite"]))
-            prior.update(x[0] for x in db.execute("SELECT suite FROM frontier_trial WHERE asset=?",(asset,)))
+            for aid in ancestors:
+                prior.update(x[0] for x in db.execute("SELECT suite FROM frontier_trial WHERE asset=?",(aid,)))
             for sid in prior:
                 old=f.load(db,"factory_suite",sid)["cases"]
                 if inputs & {digest(c["input"]) for c in old}: raise Conflict("cohort overlap")

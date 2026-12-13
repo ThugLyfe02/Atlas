@@ -24,16 +24,22 @@ class Treasury:
         b=json.loads(r[0])
         if digest(b)!=key: raise Conflict("treasury record integrity")
         return b
-    def nominate(self,token,campaign):
+    def nominate(self,token,campaign,parents=None):
         g=Governance(self.k); principal,role=g.authenticate(token)
         if role!="proposer": raise Forbidden("proposer only")
+        parents=[] if parents is None else parents
+        if not isinstance(parents,list) or len(parents)>1 or any(not isinstance(x,str) for x in parents): raise ValueError("one optional parent")
         with self.k.tx() as db:
             g._guard(token,principal,role)(db); self.install(db); Campaign(self.k).install(db)
             r=db.execute("SELECT body FROM closed_campaign WHERE id=?",(campaign,)).fetchone()
             if not r: raise Missing("campaign absent")
             b=json.loads(r[0])
             if digest(b)!=campaign or not b["report"]["superiority_signal"]: raise Conflict("campaign ineligible")
+            for parent in parents:
+                pb,_,_=self._usable(db,parent)
+                if b["baseline"]!=pb["program"]: raise Conflict("campaign baseline must equal parent program")
             body={"campaign":campaign,"proposer":principal,"baseline":b["baseline"],"candidate":b["candidate"],"source_suite":b["suite"],"authority":"none"}
+            if parents: body["parents"]=parents
             nid=digest(body)
             cur=db.execute("INSERT OR IGNORE INTO treasury_nomination VALUES (?,?)",(nid,canonical(body)))
             if cur.rowcount:self.k.event(db,principal,"treasury.nominated",{"id":nid})
@@ -45,10 +51,17 @@ class Treasury:
             g._guard(token,principal,role)(db); self.install(db); f=Factory(self.k);f.install(db);Campaign(self.k).install(db)
             n=self.load(db,"treasury_nomination",nomination)
             if principal==n["proposer"]: raise Forbidden("self evaluation")
+            for parent in n.get("parents",[]): self._usable(db,parent)
             if suite==n["source_suite"]: raise Conflict("fresh cohort required")
             original=f.load(db,"factory_suite",n["source_suite"])["cases"]
             new=f.load(db,"factory_suite",suite)["cases"]
-            if {digest(c["input"]) for c in original}&{digest(c["input"]) for c in new}: raise Conflict("source cohort overlap")
+            inputs={digest(c["input"]) for c in new}
+            if {digest(c["input"]) for c in original}&inputs: raise Conflict("source cohort overlap")
+            for parent in n.get("parents",[]):
+                for ancestor in self._lineage(db,parent):
+                    _,ar,an=self._usable_single(db,ancestor)
+                    for sid in (ar["suite"],an["source_suite"]):
+                        if inputs & {digest(c["input"]) for c in f.load(db,"factory_suite",sid)["cases"]}: raise Conflict("ancestor cohort overlap")
             if db.execute("SELECT 1 FROM experiment_holdout WHERE suite=?",(suite,)).fetchone(): raise Conflict("holdout consumed")
             if db.execute("SELECT 1 FROM treasury_reproduction WHERE nomination=?",(nomination,)).fetchone(): raise Conflict("nomination already evaluated")
             hold=[c for c in new if c["split"]=="holdout"]
@@ -70,9 +83,11 @@ class Treasury:
             n=self.load(db,"treasury_nomination",r["nomination"])
             if principal in (n["proposer"],r["evaluator"]): raise Forbidden("separate release authority required")
             if not r["report"]["superiority_signal"]: raise Conflict("reproduction failed")
+            for parent in n.get("parents",[]): self._usable(db,parent)
             c=Cortex(self.k);c.install(db)
             if not all(c.check(db,x,self.k.clock())["usable"] for x in evidence): raise Conflict("evidence unavailable")
             b={"reproduction":reproduction,"release_principal":principal,"evidence":sorted(set(evidence)),"program":n["candidate"],"authority":"none","deployment_authorized":False}
+            if n.get("parents"): b["parents"]=n["parents"]
             aid=digest(b)
             old=db.execute("SELECT id FROM treasury_release WHERE reproduction=?",(reproduction,)).fetchone()
             if old:
@@ -82,7 +97,7 @@ class Treasury:
             db.execute("INSERT INTO treasury_release VALUES (?,?,?)",(aid,reproduction,canonical(b)))
             self.k.event(db,principal,"treasury.released",{"id":aid,"reproduction":reproduction})
             return aid
-    def _usable(self,db,asset):
+    def _usable_single(self,db,asset):
         b=self.load(db,"treasury_release",asset)
         if db.execute("SELECT 1 FROM treasury_revoked WHERE id=?",(asset,)).fetchone(): raise Conflict("asset revoked")
         r=self.load(db,"treasury_reproduction",b["reproduction"])
@@ -90,12 +105,25 @@ class Treasury:
         c=Cortex(self.k);c.install(db)
         if not all(c.check(db,x,self.k.clock())["usable"] for x in b["evidence"]): raise Conflict("evidence unavailable")
         if b["program"]!=n["candidate"] or not r["report"]["superiority_signal"]: raise Conflict("qualification mismatch")
+        if b.get("parents",[])!=n.get("parents",[]): raise Conflict("lineage mismatch")
         return b,r,n
+    def _lineage(self,db,asset):
+        seen=set(); stack=[asset]
+        while stack:
+            x=stack.pop()
+            if x in seen or len(seen)>=1000: raise Conflict("invalid or excessive lineage")
+            seen.add(x)
+            b,_,_=self._usable_single(db,x)
+            stack.extend(b.get("parents",[]))
+        return sorted(seen)
+    def _usable(self,db,asset):
+        self._lineage(db,asset)
+        return self._usable_single(db,asset)
     def recall(self,asset,actor):
         if actor!="operator": raise Forbidden("operator only")
         with self.k.tx() as db:
             self.install(db);b,r,n=self._usable(db,asset)
-            return {"id":asset,**b,"qualification":r["report"],"scope":r["scope"]}
+            return {"id":asset,**b,"qualification":r["report"],"scope":r["scope"],"lineage":self._lineage(db,asset)}
     def inventory(self,actor):
         if actor!="operator": raise Forbidden("operator only")
         with self.k.tx() as db:
@@ -107,7 +135,8 @@ class Treasury:
                 r=self.load(db,"treasury_reproduction",b["reproduction"])
                 n=self.load(db,"treasury_nomination",r["nomination"])
                 revoked=bool(db.execute("SELECT 1 FROM treasury_revoked WHERE id=?",(aid,)).fetchone())
-                usable=not revoked and all(c.check(db,x,self.k.clock())["usable"] for x in b["evidence"])
+                try: self._usable(db,aid); usable=True
+                except Conflict: usable=False
                 out.append({"id":aid,"campaign":n["campaign"],"usable":usable,"program":b["program"],"qualification":r["report"],"scope":r["scope"]})
             return out
     def revoke(self,asset,actor):

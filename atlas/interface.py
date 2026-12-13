@@ -144,6 +144,9 @@ SCHEMAS.update({
 })
 OP_ONLY.update(n for n in SCHEMAS if n.startswith("treasury_"))
 
+SCHEMAS["frontier_inventory"]=("Inspect longitudinal qualification receipts.",{},[])
+OP_ONLY.add("frontier_inventory")
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -156,6 +159,9 @@ def dispatch(k,role,name,a):
     if not isinstance(a,dict): raise ValueError("arguments must be object")
     _,props,required=SCHEMAS[name]
     if set(a)-set(props) or set(required)-set(a): raise ValueError("unexpected or missing arguments")
+    if name=="frontier_inventory":
+        from .frontier import Frontier
+        return Frontier(k).inventory(role)
     if name.startswith("treasury_"):
         from .treasury import Treasury
         t=Treasury(k)
