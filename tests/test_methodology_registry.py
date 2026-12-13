@@ -70,6 +70,18 @@ class MethodologyRegistryTests(unittest.TestCase):
                 result=GEPAResearch(k).run(upcoming,310,"operator",methodology_slot="research",allocation=allocation["id"])
             self.assertEqual(result["allocation"],allocation["id"])
             self.assertEqual(a.observe(allocation["id"],"operator")["completed_evaluation_calls"],70)
+            failed_suite=f.freeze([dict(id="c"+str(i),input="z a "+str(i+3900),expected=str(i+3900)+" a z",critical=i==19,split="train" if i<5 else "validation" if i<10 else "holdout") for i in range(20)],"operator")
+            failed_plan=a.plan([dict(suite=failed_suite,slot="research",budget=310,risk=1,value=100)],310,1,"operator")
+            with patch("atlas.gepa_runtime.optimize_local",side_effect=RuntimeError("fixture failure")):
+                with self.assertRaises(RuntimeError):GEPAResearch(k).run(failed_suite,310,"operator",methodology_slot="research",allocation=failed_plan["id"])
+            observed=a.observe(failed_plan["id"],"operator")
+            self.assertEqual(observed["failed_reserved_cap"],310)
+            self.assertEqual(observed["completed_evaluation_calls"],0)
+            with k.tx() as db:
+                history=a.history(db)[release["id"]]
+                self.assertEqual(history["failed_attempts"],1)
+                self.assertEqual(history["attempts"],3)
+                self.assertEqual(history["released"],1)
             selection.revoke(s,release["id"])
             self.assertFalse(report(k,"operator")["methodologies"][0]["methodology_currently_qualified"])
             self.assertEqual(treasury.recall(asset,"operator")["id"],asset)

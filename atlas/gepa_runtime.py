@@ -92,6 +92,9 @@ class GEPAResearch:
                 if {digest(c["input"]) for c in cases}&{digest(c["input"]) for c in regression_cases.values()}:raise Conflict("historical regression overlap")
                 history=Antibody(self.k);history.install(db);history.exclude(db,parent,suite,[])
             reservation={"reservation":secrets.token_hex(32),"scope":"GEPA reserved holdout","parent":parent,"regression_corpus":fingerprint}
+            if selection is not None:
+                reservation["methodology_selection"]=selection
+                reservation["budget"]=budget
             if allocation is not None:reservation["allocation"]=allocation
             from .research_admission import ResearchAdmission
             ResearchAdmission(self.k).reserve(db,reservation["reservation"],budget)

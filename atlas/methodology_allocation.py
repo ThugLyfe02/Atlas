@@ -60,8 +60,26 @@ class MethodologyAllocation:
             s=by_selection.setdefault(r["release"],{"completed":0,"eligible":0,"released":0,"usable":0,"unresolved":0,"calls":0})
             s["completed"]+=1;s["eligible"]+=int(r["eligible"]);s["released"]+=int(r["released"]);s["usable"]+=int(r["usable"])
             s["unresolved"]+=int(r["eligible"] and not r["released"]);s["calls"]+=r["calls"]
+        # Capture pending and retired governed attempts with explicit reservation
+        # provenance. Earlier reservations without that metadata are unclassified.
+        for row in db.execute("SELECT suite,report FROM experiment_holdout WHERE json_extract(report,'$.scope') IN ('GEPA reserved holdout','GEPA failed; holdout retired')"):
+            receipt=json.loads(row["report"]);p=receipt.get("methodology_selection")
+            if p is None:continue
+            if not isinstance(p,dict) or set(p)!={"selection","slot","generation","release","methodology"}:raise Conflict("attempt provenance schema")
+            selected=db.execute("SELECT body FROM methodology_selection WHERE id=?",(p["selection"],)).fetchone()
+            if not selected:raise Missing("attempt selection absent")
+            record=json.loads(selected[0])
+            if digest(record)!=p["selection"] or any(record[x]!=p[x] for x in ("slot","generation","release")) or p["methodology"]!="adaptive":raise Conflict("attempt selection binding")
+            cap=receipt.get("budget")
+            if type(cap) is not int or not 100<=cap<=10000:raise Conflict("attempt budget integrity")
+            s=by_selection.setdefault(p["release"],{"completed":0,"eligible":0,"released":0,"usable":0,"unresolved":0,"calls":0})
+            kind="pending_attempts" if receipt["scope"]=="GEPA reserved holdout" else "failed_attempts"
+            s[kind]=s.get(kind,0)+1
+            s["unsettled_or_failed_cap"]=s.get("unsettled_or_failed_cap",0)+cap
         for s in by_selection.values():
-            s["conservative_conversion_bps"]=lower_bound(s["released"],s["completed"])
+            s.setdefault("pending_attempts",0);s.setdefault("failed_attempts",0);s.setdefault("unsettled_or_failed_cap",0)
+            s["attempts"]=s["completed"]+s["pending_attempts"]+s["failed_attempts"]
+            s["conservative_conversion_bps"]=lower_bound(s["released"],s["attempts"])
         return by_selection
     def plan(self,options,budget,risk_cap,actor):
         if actor!="operator":raise Forbidden("operator only")
@@ -87,7 +105,7 @@ class MethodologyAllocation:
                 if inputs&keys:raise Conflict("allocation options overlap")
                 inputs.update(keys)
                 binding=m.admission(db,o["slot"],cases,o["budget"])
-                h=history.get(binding["release"],{"completed":0,"eligible":0,"released":0,"usable":0,"unresolved":0,"calls":0,"conservative_conversion_bps":0})
+                h=history.get(binding["release"],{"completed":0,"eligible":0,"released":0,"usable":0,"unresolved":0,"calls":0,"pending_attempts":0,"failed_attempts":0,"unsettled_or_failed_cap":0,"attempts":0,"conservative_conversion_bps":0})
                 cost=(o["budget"]+quantum-1)//quantum
                 if cost>1000:raise ValueError("option exceeds optimization bound")
                 candidates.append({"id":o["suite"],"cost":cost,"risk":o["risk"],"value":o["value"],"confidence_bps":h["conservative_conversion_bps"]})
@@ -115,14 +133,19 @@ class MethodologyAllocation:
     def observe(self,plan,actor):
         if actor!="operator":raise Forbidden("operator only")
         with self.k.tx() as db:
-            b=self.load(db,plan);results=[];total=0
+            b=self.load(db,plan);results=[];total=0;uncertain=0;failed=0
             for suite in b["selected"]:
                 h=db.execute("SELECT report FROM experiment_holdout WHERE suite=?",(suite,)).fetchone()
                 item={"suite":suite,"status":"not_started","calls":None}
                 if h:
                     r=json.loads(h[0])
                     if r.get("allocation")==plan:
-                        item["status"]="failed_or_pending";item["reserved_cap"]=next(o["budget"] for o in b["options"] if o["suite"]==suite)
+                        item["reserved_cap"]=next(o["budget"] for o in b["options"] if o["suite"]==suite)
+                        if r.get("scope")=="GEPA failed; holdout retired":
+                            item["status"]="failed_retired";failed+=item["reserved_cap"]
+                        elif r.get("scope")=="GEPA reserved holdout":
+                            item["status"]="pending";uncertain+=item["reserved_cap"]
+                        else:raise Conflict("unexpected allocation reservation state")
                     elif r.get("id") and db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='gepa_campaign'").fetchone():
                         row=db.execute("SELECT body FROM gepa_campaign WHERE id=?",(r["id"],)).fetchone()
                         if row:
@@ -133,6 +156,6 @@ class MethodologyAllocation:
                                 total+=c["metric_calls"]
                     if item["status"]=="not_started":item["status"]="consumed_outside_plan"
                 results.append(item)
-            body={"plan":plan,"results":results,"completed_evaluation_calls":total,"planned_upper_bound":b["reserved_upper_bound"],"scope":"observed completed calls only; unresolved reservations excluded from realized total; no causal attribution"}
+            body={"plan":plan,"results":results,"completed_evaluation_calls":total,"pending_reserved_cap":uncertain,"failed_reserved_cap":failed,"conservative_accounting_upper_bound":total+uncertain+failed,"planned_upper_bound":b["reserved_upper_bound"],"scope":"completed calls distinguished from pending and failed reserved ceilings; no causal attribution"}
             key=digest(body);db.execute("INSERT OR IGNORE INTO methodology_allocation_observation VALUES (?,?)",(key,canonical(body)))
             return {"id":key,**body}
