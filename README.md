@@ -268,3 +268,7 @@ Local Campaign and GEPA settlements now atomically index both successful and neg
 ## Adaptive GEPA methodology
 
 `gepa_run` optionally accepts `adaptive: true` (mutually exclusive with model-backed proposals). The reflective proposer explores a bounded, deterministic one-edit neighborhood of the current DSL program using visible GEPA traces, avoids previously proposed programs, and charges proposal-side transform evaluations against the same local evaluation budget. This is an experimental local search method, not measured superiority or model-backed optimization. Strict novelty admission also applies to Treasury reproduction and matched search comparisons when enabled. Existing default GEPA behavior remains available.
+
+## Matched-cap GEPA methodology qualification
+
+`methodology_trial_run` runs real fixed and adaptive GEPA on identical visible data with equal per-arm evaluation caps, records actual search and total evaluation calls and diagnostic thread CPU, and evaluates both selected programs only once on a reserved holdout. Results are immutable via `methodology_trial_inspect`. The aggregate research reservation is committed before execution and conservatively charged on failure; interrupted reservations use reviewed `research_retire`. Equal caps do not imply equal actual consumption. No automatic methodology promotion. Adaptive GEPA uses a conservative internal GEPA metric ceiling to preserve space for proposal-side evaluation; the outer meter remains authoritative.

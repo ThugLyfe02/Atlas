@@ -369,6 +369,12 @@ SCHEMAS.update({
 })
 OP_ONLY.update(("capability_compile","capability_execute"))
 
+SCHEMAS.update({
+ "methodology_trial_run":("Compare fixed and adaptive GEPA under equal evaluation caps.",{"suite":{"type":"string"},"budget":{"type":"integer"}},["suite","budget"]),
+ "methodology_trial_inspect":("Inspect immutable methodology comparison.",{"trial":{"type":"string"}},["trial"])
+})
+OP_ONLY.update(("methodology_trial_run","methodology_trial_inspect"))
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -413,6 +419,10 @@ def dispatch(k,role,name,a):
         from .research_commons import ResearchCommons
         r=ResearchCommons(k)
         return (r.lookup if name=="research_commons_lookup" else r.backfill)(actor=role,**a)
+    if name in ("methodology_trial_run","methodology_trial_inspect"):
+        from .methodology_trial import MethodologyTrial
+        m=MethodologyTrial(k)
+        return (m.run if name=="methodology_trial_run" else m.inspect)(actor=role,**a)
     if name=="novelty_enable":
         from .novelty import Novelty
         return Novelty(k).enable(role)

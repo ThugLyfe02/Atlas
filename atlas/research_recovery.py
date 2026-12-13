@@ -25,7 +25,7 @@ class ResearchRecovery:
             if not row:raise Missing("holdout absent")
             receipt=json.loads(row[0])
             scope=receipt.get("scope")
-            if scope not in ("GEPA reserved holdout","Treasury reserved holdout") or receipt.get("reservation")!=reservation:raise Conflict("reservation not current")
+            if scope not in ("GEPA reserved holdout","Treasury reserved holdout","Methodology reserved holdout") or receipt.get("reservation")!=reservation:raise Conflict("reservation not current")
             treasury=scope=="Treasury reserved holdout"
             if treasury:
                 pending=db.execute("SELECT suite FROM treasury_pending WHERE nomination=?",(receipt["nomination"],)).fetchone()
@@ -39,9 +39,9 @@ class ResearchRecovery:
             if treasury:
                 db.execute("DELETE FROM treasury_pending WHERE nomination=? AND suite=?",(receipt["nomination"],suite))
             else:ResearchAdmission(self.k).fail(db,reservation)
-            failed_scope="Treasury failed; holdout retired" if treasury else "GEPA failed; holdout retired"
+            failed_scope="Treasury failed; holdout retired" if treasury else "Methodology failed; holdout retired" if scope=="Methodology reserved holdout" else "GEPA failed; holdout retired"
             db.execute("UPDATE experiment_holdout SET report=? WHERE suite=?",(canonical({**receipt,"scope":failed_scope,"retirement":h}),suite))
             db.execute("INSERT INTO research_retirement VALUES (?,?,?)",(suite,canonical(body),h))
-            ResearchOutbox(self.k).emit(db,"treasury.failed" if treasury else "gepa.failed",suite)
+            ResearchOutbox(self.k).emit(db,"treasury.failed" if treasury else "methodology.failed" if scope=="Methodology reserved holdout" else "gepa.failed",suite)
             self.k.event(db,p,"research.retired",{"suite":suite,"receipt":h})
             return {"id":h,**body,"replayed":False}

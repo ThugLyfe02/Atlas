@@ -45,7 +45,7 @@ def optimize_local(cases,budget,model_proposer=None,baseline=None,regressions=No
             result=adaptive_proposer(candidate,reflective_dataset,components_to_update,**kwargs)
             adapter.calls+=adaptive_proposer.evaluations-before
             return result
-    result=optimize(seed_candidate={"program":canonical(baseline)},trainset=train,valset=val,adapter=adapter,custom_candidate_proposer=model_proposer or propose,max_metric_calls=budget-2*max(len(train),len(val)),reflection_minibatch_size=2,seed=0,display_progress_bar=False)
+    result=optimize(seed_candidate={"program":canonical(baseline)},trainset=train,valset=val,adapter=adapter,custom_candidate_proposer=model_proposer or propose,max_metric_calls=max(max(len(train),len(val))+len(regressions),budget//4-2*max(len(train),len(val))) if adaptive else budget-2*max(len(train),len(val)),reflection_minibatch_size=2,seed=0,display_progress_bar=False)
     return json.loads(result.best_candidate["program"]),adapter.calls
 
 class GEPAResearch:
