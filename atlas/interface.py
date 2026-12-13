@@ -244,6 +244,9 @@ OP_ONLY.add("promotion_inspect")
 SCHEMAS["research_returns"]=("Report measured local shadow CPU and current eligibility.",{},[])
 OP_ONLY.add("research_returns")
 
+SCHEMAS["flywheel_sweep"]=("Revalidate research selections and enqueue durable requalification notices.",{"limit":{"type":"integer"},"after":{"type":"string"}},[])
+OP_ONLY.add("flywheel_sweep")
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -256,6 +259,9 @@ def dispatch(k,role,name,a):
     if not isinstance(a,dict): raise ValueError("arguments must be object")
     _,props,required=SCHEMAS[name]
     if set(a)-set(props) or set(required)-set(a): raise ValueError("unexpected or missing arguments")
+    if name=="flywheel_sweep":
+        from .flywheel import Flywheel
+        return Flywheel(k).sweep(actor=role,**a)
     if name=="research_returns":
         from .research_returns import report
         return report(k,role)

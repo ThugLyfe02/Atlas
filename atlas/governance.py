@@ -46,6 +46,10 @@ class Governance:
     def dispatch(self,token,name,args):
         principal,role=self.authenticate(token)
         if not isinstance(args,dict): raise ValueError("object required")
+        if name=="flywheel_select":
+            from .flywheel import Flywheel
+            if set(args)!={"slot","result","expected_generation"}:raise ValueError("invalid selection arguments")
+            return Flywheel(self.k).select(token,**args)
         if name=="shadow_review":
             from .promotion_gate import PromotionGate
             if set(args)!={"result","accepted","evidence"}:raise ValueError("invalid review arguments")
