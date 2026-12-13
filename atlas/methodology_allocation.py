@@ -81,11 +81,12 @@ class MethodologyAllocation:
             s["attempts"]=s["completed"]+s["pending_attempts"]+s["failed_attempts"]
             s["conservative_conversion_bps"]=lower_bound(s["released"],s["attempts"])
         return by_selection
-    def plan(self,options,budget,risk_cap,actor):
+    def plan(self,options,budget,risk_cap,actor,exploration_budget=0,exploration_risk=0):
         if actor!="operator":raise Forbidden("operator only")
         if not isinstance(options,list) or not 1<=len(options)<=40:raise ValueError("1–40 options")
         if type(budget) is not int or not 1<=budget<=10000000:raise ValueError("evaluation budget")
         if type(risk_cap) is not int or not 0<=risk_cap<=100:raise ValueError("risk cap")
+        if type(exploration_budget) is not int or not 0<=exploration_budget<=budget or type(exploration_risk) is not int or not 0<=exploration_risk<=risk_cap:raise ValueError("exploration bounds")
         with self.k.tx() as db:
             history=self.history(db);m=MethodologySelection(self.k);f=Factory(self.k);f.install(db);Campaign(self.k).install(db)
             admission=ResearchAdmission(self.k).snapshot(db)
@@ -110,12 +111,28 @@ class MethodologyAllocation:
                 if cost>1000:raise ValueError("option exceeds optimization bound")
                 candidates.append({"id":o["suite"],"cost":cost,"risk":o["risk"],"value":o["value"],"confidence_bps":h["conservative_conversion_bps"]})
                 records.append({**o,"binding":binding,"historical":h})
-            result=allocate(candidates,scaled,risk_cap)
-            selected=set(result["selected"]);cost=sum(o["budget"] for o in records if o["suite"] in selected)
+            # Reserve explicit exploration capacity for qualified methods with
+            # fewer than three observed attempts; never fabricate confidence.
+            cold={o["suite"] for o in records if o["historical"]["attempts"]<3}
+            exploration=[];used_cost=used_risk=0;explored_releases=set()
+            if exploration_budget:
+                for o in sorted(records,key=lambda o:(o["historical"]["attempts"],-o["value"],o["budget"],o["suite"])):
+                    if o["suite"] not in cold or o["value"]==0 or o["binding"]["release"] in explored_releases:continue
+                    if used_cost+o["budget"]>exploration_budget or used_risk+o["risk"]>exploration_risk:continue
+                    exploration.append(o["suite"]);explored_releases.add(o["binding"]["release"])
+                    used_cost+=o["budget"];used_risk+=o["risk"]
+            # Keep the reserve separate; unused exploration budget is not
+            # silently reassigned, and exploitation uses the remaining ceiling.
+            remaining=[c for c in candidates if c["id"] not in exploration]
+            if remaining:
+                result=allocate(remaining,(budget-exploration_budget)//quantum,risk_cap-exploration_risk)
+            else:result={"selected":[],"cost":0,"risk":0,"expected_value_units":0,"authority":"none"}
+            selected=set(result["selected"])|set(exploration);cost=sum(o["budget"] for o in records if o["suite"] in selected)
+            if sum(o["risk"] for o in records if o["suite"] in selected)>risk_cap:raise Conflict("allocation risk integrity")
             if cost>budget:raise Conflict("allocation budget integrity")
             head="0"*64
             for row,_ in verified_events(db):head=row["hash"]
-            body={"options":sorted(records,key=lambda o:o["suite"]),"selected":sorted(selected),"budget":budget,"reserved_upper_bound":cost,"risk_cap":risk_cap,"cost_quantum":quantum,"optimizer":result,"journal_head":head,"scope":"descriptive lower-bound weighted planning; unresolved outcomes count against proxy; no forecast or causal return","authority":"none"}
+            body={"options":sorted(records,key=lambda o:o["suite"]),"selected":sorted(selected),"budget":budget,"reserved_upper_bound":cost,"risk_cap":risk_cap,"cost_quantum":quantum,"optimizer":result,"exploration":{"budget":exploration_budget,"risk_cap":exploration_risk,"selected":sorted(exploration),"reserved_upper_bound":used_cost,"risk":used_risk,"rule":"fewer than three recorded attempts; one per methodology release; deterministic greedy; no invented confidence"},"journal_head":head,"scope":"descriptive lower-bound weighted planning; unresolved outcomes count against proxy; no forecast or causal return","authority":"none"}
             key=digest(body);db.execute("INSERT OR IGNORE INTO methodology_allocation VALUES (?,?)",(key,canonical(body)))
             return {"id":key,**body}
     def load(self,db,key):

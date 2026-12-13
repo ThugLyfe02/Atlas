@@ -46,6 +46,15 @@ class MethodologyRegistryTests(unittest.TestCase):
                 with self.assertRaises(Conflict):GEPAResearch(k).run(fresh,300,"operator",methodology_slot="research")
                 out=GEPAResearch(k).run(fresh,310,"operator",methodology_slot="research")
                 self.assertEqual(out["methodology_selection"]["selection"],chosen["id"])
+            from atlas.methodology_allocation import MethodologyAllocation
+            cold=f.freeze([dict(id="c"+str(i),input="z a "+str(i+8000),expected=str(i+8000)+" a z",critical=i==19,split="train" if i<5 else "validation" if i<10 else "holdout") for i in range(20)],"operator")
+            cold_option=[dict(suite=cold,slot="research",budget=310,risk=1,value=100)]
+            # One unresolved campaign, no independently released assets yet.
+            allocator=MethodologyAllocation(k)
+            self.assertEqual(allocator.plan(cold_option,310,1,"operator")["selected"],[])
+            exploratory=allocator.plan(cold_option,310,1,"operator",exploration_budget=310,exploration_risk=1)
+            self.assertEqual(exploratory["exploration"]["selected"],[cold])
+            self.assertEqual(exploratory["reserved_upper_bound"],310)
             from atlas.treasury import Treasury
             from atlas.cognitive_cache import CognitiveCache
             from atlas.methodology_yield import report
@@ -66,6 +75,11 @@ class MethodologyRegistryTests(unittest.TestCase):
             allocation=a.plan([dict(suite=upcoming,slot="research",budget=310,risk=1,value=100)],310,1,"operator")
             self.assertEqual(allocation["selected"],[upcoming])
             self.assertEqual(allocation["options"][0]["historical"]["released"],1)
+            from atlas.research_calibration import ResearchCalibration
+            calibration=ResearchCalibration(k)
+            forecast=calibration.freeze(allocation["id"],{upcoming:7500},60,"operator")
+            with self.assertRaises(Conflict):calibration.score(forecast["id"],"operator")
+            with self.assertRaises(Conflict):calibration.freeze(allocation["id"],{upcoming:5000},60,"operator")
             with patch("atlas.gepa_runtime.optimize_local",side_effect=optimize):
                 result=GEPAResearch(k).run(upcoming,310,"operator",methodology_slot="research",allocation=allocation["id"])
             self.assertEqual(result["allocation"],allocation["id"])
@@ -82,6 +96,11 @@ class MethodologyRegistryTests(unittest.TestCase):
                 self.assertEqual(history["failed_attempts"],1)
                 self.assertEqual(history["attempts"],3)
                 self.assertEqual(history["released"],1)
+            with patch.object(k,"clock",return_value=forecast["deadline"]+1):
+                scored=calibration.score(forecast["id"],"operator")
+                self.assertEqual(scored["brier_score"],.5625)
+                self.assertEqual(scored["not_started"],0)
+                self.assertEqual(calibration.score(forecast["id"],"operator"),scored)
             selection.revoke(s,release["id"])
             self.assertFalse(report(k,"operator")["methodologies"][0]["methodology_currently_qualified"])
             self.assertEqual(treasury.recall(asset,"operator")["id"],asset)

@@ -410,7 +410,7 @@ SCHEMAS["methodology_yield"]=("Measure historical methodology derivation, qualif
 OP_ONLY.add("methodology_yield")
 
 SCHEMAS.update({
- "methodology_allocate":("Plan research using conservative observed campaign conversion.",{"options":{"type":"array"},"budget":{"type":"integer"},"risk_cap":{"type":"integer"}},["options","budget","risk_cap"]),
+ "methodology_allocate":("Plan research using conservative observed campaign conversion.",{"options":{"type":"array"},"budget":{"type":"integer"},"risk_cap":{"type":"integer"},"exploration_budget":{"type":"integer"},"exploration_risk":{"type":"integer"}},["options","budget","risk_cap"]),
  "methodology_allocation_observe":("Observe actual execution of an immutable research allocation.",{"plan":{"type":"string"}},["plan"])
 })
 OP_ONLY.update(("methodology_allocate","methodology_allocation_observe"))
@@ -420,6 +420,12 @@ SCHEMAS.update({
  "package_transparency_prove":("Prove package event inclusion in an exact historical checkpoint.",{"checkpoint":{"type":"object"},"event_seq":{"type":"integer"}},["checkpoint","event_seq"])
 })
 OP_ONLY.update(("package_transparency_checkpoint","package_transparency_prove"))
+
+SCHEMAS.update({
+ "research_forecast_freeze":("Preregister allocation delivery probabilities and a fixed horizon.",{"plan":{"type":"string"},"predictions":{"type":"object"},"horizon":{"type":"integer"}},["plan","predictions","horizon"]),
+ "research_forecast_score":("Score a closed preregistered research delivery forecast.",{"forecast":{"type":"string"}},["forecast"])
+})
+OP_ONLY.update(("research_forecast_freeze","research_forecast_score"))
 
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
@@ -537,6 +543,10 @@ def dispatch(k,role,name,a):
     if name=="effect_enforce":
         from .effect_policy import EffectPolicy
         return EffectPolicy(k).enable(**a,actor=role)
+    if name in ("research_forecast_freeze","research_forecast_score"):
+        from .research_calibration import ResearchCalibration
+        c=ResearchCalibration(k)
+        return (c.freeze if name=="research_forecast_freeze" else c.score)(actor=role,**a)
     if name in ("methodology_allocate","methodology_allocation_observe"):
         from .methodology_allocation import MethodologyAllocation
         m=MethodologyAllocation(k)
