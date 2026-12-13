@@ -23,6 +23,8 @@ class QualificationLock:
         if not row:raise Missing("competence receipt absent")
         b=json.loads(row["body"])
         if digest(b)!=receipt or b["suite"]!=row["suite"] or b["asset"]!=asset:raise Conflict("benchmark binding")
+        from .qualification_freshness import QualificationFreshness
+        QualificationFreshness(self.k).guard(db,"competence",receipt)
         n=b["report"]["cases"];correct=b["correct"]["candidate"]
         if type(n) is not int or type(correct) is not int or not 0<=correct<=n or n<10:raise Conflict("benchmark bounds")
         a,_,_=Treasury(self.k)._usable(db,asset)

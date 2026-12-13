@@ -102,6 +102,8 @@ class CapabilityCompiler:
             if not row:raise Missing("compiled qualification absent")
             b=json.loads(row["body"])
             if digest(b)!=receipt or b["plan"]!=row["plan"] or b["suite"]!=row["suite"] or not b["eligible"]:raise Conflict("compiled qualification unavailable")
+            from .qualification_freshness import QualificationFreshness
+            QualificationFreshness(self.k).guard(db,"composition",receipt)
             _,programs=self.load(db,b["plan"])
             outputs=[self.apply(programs,x) for x in inputs]
             proof={"qualification":receipt,"plan":b["plan"],"input_hash":digest(inputs),"output_hash":digest(outputs)}

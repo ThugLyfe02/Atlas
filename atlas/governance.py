@@ -46,6 +46,10 @@ class Governance:
     def dispatch(self,token,name,args):
         principal,role=self.authenticate(token)
         if not isinstance(args,dict): raise ValueError("object required")
+        if name=="qualification_age_configure":
+            from .qualification_freshness import QualificationFreshness
+            if set(args)!={"kind","max_seconds"}:raise ValueError("invalid age arguments")
+            return QualificationFreshness(self.k).configure(token,**args)
         if name in ("package_quorum_configure","package_countersign"):
             from .package_quorum import PackageQuorum
             required={"minimum"} if name=="package_quorum_configure" else {"package","key","signature"}

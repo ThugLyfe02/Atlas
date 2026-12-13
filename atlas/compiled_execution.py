@@ -20,6 +20,8 @@ class CompiledExecution:
         if not row:raise Missing("compiled qualification absent")
         b=json.loads(row["body"])
         if digest(b)!=receipt or b["plan"]!=row["plan"] or b["suite"]!=row["suite"] or b["authority"]!="none" or not b["eligible"]:raise Conflict("compiled qualification unavailable")
+        from .qualification_freshness import QualificationFreshness
+        QualificationFreshness(self.k).guard(db,"composition",receipt)
         _,programs=c.load(db,b["plan"])
         return b,programs
     def bind(self,mission,task,receipt,inputs,actor):

@@ -60,6 +60,8 @@ class CompetenceBenchmark:
             b=json.loads(row["body"])
             if digest(b)!=receipt or b["suite"]!=row["suite"]:raise Conflict("benchmark integrity")
             try:
+                from .qualification_freshness import QualificationFreshness
+                QualificationFreshness(self.k).guard(db,"competence",receipt)
                 a,_,_=Treasury(self.k)._usable(db,b["asset"])
                 current=check(db,self.k,a["program"],[b["asset"]])
                 usable=current==b["conservation"] and current["passed"]
