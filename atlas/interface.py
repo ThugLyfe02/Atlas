@@ -431,7 +431,7 @@ SCHEMAS["pipeline_economics_measure"]=("Compare matched direct and warm-cache ex
 OP_ONLY.add("pipeline_economics_measure")
 
 SCHEMAS.update({
- "research_prediction_freeze":("Freeze a prospective learned forecast and pooled baseline.",{"plan":{"type":"string"},"horizon":{"type":"integer"}},["plan","horizon"]),
+ "research_prediction_freeze":("Freeze a prospective learned forecast and pooled baseline.",{"plan":{"type":"string"},"horizon":{"type":"integer"},"predictor_slot":{"type":"string"}},["plan","horizon"]),
  "research_prediction_score":("Compare prospective predictor against its frozen baseline.",{"prediction":{"type":"string"}},["prediction"]),
  "research_prediction_report":("Report prospective predictive loss without automatic promotion.",{},[])
 })
@@ -445,6 +445,9 @@ OP_ONLY.add("qualification_containment_sweep")
 
 SCHEMAS["pipeline_adaptive_execute"]=("Route exact qualified local execution using conservative matched cost evidence.",{"receipt":{"type":"string"},"inputs":{"type":"array"},"economics":{"type":"string"},"max_age_seconds":{"type":"integer"},"metric":{"type":"string"}},["receipt","inputs"])
 OP_ONLY.add("pipeline_adaptive_execute")
+
+SCHEMAS["predictor_selection_status"]=("Inspect governed predictor eligibility and recent prospective surveillance.",{"slot":{"type":"string"}},["slot"])
+OP_ONLY.add("predictor_selection_status")
 
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
@@ -574,6 +577,9 @@ def dispatch(k,role,name,a):
     if name=="effect_enforce":
         from .effect_policy import EffectPolicy
         return EffectPolicy(k).enable(**a,actor=role)
+    if name=="predictor_selection_status":
+        from .predictor_qualification import PredictorQualification
+        return PredictorQualification(k).status(actor=role,**a)
     if name in ("research_prediction_freeze","research_prediction_score","research_prediction_report"):
         from .research_predictor import ResearchPredictor
         p=ResearchPredictor(k)

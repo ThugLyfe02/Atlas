@@ -77,11 +77,14 @@ class ResearchPredictor:
             if len(rows)>10000:raise Conflict("prediction training inventory bound")
         if cutoff is not None and head!=cutoff:raise Conflict("training journal anchor missing")
         return rows,sources,head
-    def freeze(self,plan,horizon,actor):
+    def freeze(self,plan,horizon,actor,predictor_slot=None):
         if actor!="operator":raise Forbidden("operator only")
         if type(horizon) is not int or not 60<=horizon<=30*86400:raise ValueError("forecast horizon")
         with self.k.tx() as db:
-            self.install(db);now=self.k.clock()
+            self.install(db);now=self.k.clock();selection=None
+            if predictor_slot is not None:
+                from .predictor_qualification import PredictorQualification
+                selection=PredictorQualification(self.k).admission(db,predictor_slot,horizon)
             rows,sources,head=self.training(db,horizon,now)
             model=fit(rows);features=self.plan_features(db,plan)
             if not features:raise Conflict("empty allocation")
@@ -89,6 +92,7 @@ class ResearchPredictor:
             f=ResearchCalibration(self.k).freeze_in_tx(db,plan,{s:r["candidate_bps"] for s,r in estimates.items()},horizon,actor)
             if f["journal_head"]!=head or f["created"]<now:raise Conflict("prediction snapshot changed")
             body={"forecast":f["id"],"plan":plan,"model":model,"training_scores":sources,"training_hash":digest(rows),"training_journal_head":head,"training_as_of":now,"horizon":horizon,"estimates":estimates,"authority":"none","scope":"prospective local delivery forecast; no automatic allocation or promotion"}
+            if selection is not None:body["predictor_selection"]=selection
             key=digest(body);db.execute("INSERT INTO research_prediction VALUES (?,?,?)",(key,f["id"],canonical(body)))
             self.k.event(db,actor,"research.prediction_frozen",{"id":key,"forecast":f["id"]})
             return {"id":key,**body}

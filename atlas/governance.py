@@ -68,6 +68,12 @@ class Governance:
             if set(args)!=required:raise ValueError("invalid package arguments")
             p=IntelligencePackages(self.k)
             return (p.publish if name=="package_publish" else p.revoke)(token,**args)
+        if name in ("predictor_window_freeze","predictor_qualify","predictor_release","predictor_select","predictor_revoke"):
+            from .predictor_qualification import PredictorQualification
+            fields={"predictor_window_freeze":{"horizon","window_seconds","max_age"},"predictor_qualify":{"window"},"predictor_release":{"qualification","evidence"},"predictor_select":{"slot","release","expected_generation"},"predictor_revoke":{"release"}}
+            if set(args)!=fields[name]:raise ValueError("invalid predictor governance arguments")
+            q=PredictorQualification(self.k)
+            return {"predictor_window_freeze":q.freeze,"predictor_qualify":q.qualify,"predictor_release":q.release,"predictor_select":q.select,"predictor_revoke":q.revoke}[name](token,**args)
         if name=="research_prediction_audit":
             from .research_predictor import ResearchPredictor
             if set(args)!={"prediction"}:raise ValueError("invalid prediction audit arguments")
