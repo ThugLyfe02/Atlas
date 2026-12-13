@@ -49,6 +49,11 @@ class Identities:
     def dispatch(self,token,name,args):
         if not isinstance(args,dict): raise ValueError("object required")
         scope=self.authenticate(token); p=scope["principal"]; b=scope["backend"]; m=scope["mission"]
+        if name in ("effect_reserve","effect_receipt"):
+            from .handoff import Handoff
+            required={"mission","task","lease","request_hash"} if name=="effect_reserve" else {"handoff","lease","provider_ref","observation"}
+            if set(args)!=required: raise ValueError("invalid handoff arguments")
+            return (Handoff(self.k).reserve if name=="effect_reserve" else Handoff(self.k).receipt)(token,**args)
         if name=="claim_task":
             if set(args)-{"seconds","local_inference"}: raise ValueError("unexpected argument")
             return self.k.claim(b,b,args.get("seconds",300),args.get("local_inference",False),principal=p,mission_scope=m)

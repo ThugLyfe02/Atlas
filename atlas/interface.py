@@ -166,6 +166,9 @@ SCHEMAS.update({
 })
 OP_ONLY.update(n for n in SCHEMAS if n.startswith("capital_"))
 
+SCHEMAS["effect_inventory"]=("Inspect durable external-effect handoffs; never retry automatically.",{},[])
+OP_ONLY.add("effect_inventory")
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -178,6 +181,9 @@ def dispatch(k,role,name,a):
     if not isinstance(a,dict): raise ValueError("arguments must be object")
     _,props,required=SCHEMAS[name]
     if set(a)-set(props) or set(required)-set(a): raise ValueError("unexpected or missing arguments")
+    if name=="effect_inventory":
+        from .handoff import Handoff
+        return Handoff(k).inventory(role)
     if name.startswith("capital_"):
         from .capital import Capital
         c=Capital(k)

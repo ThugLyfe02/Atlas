@@ -25,6 +25,14 @@ def build(k,token):
     def complete_task(mission:str,task:str,lease:str,success:bool,evidence:list[dict[str,str]],summary:str)->dict:
         """Submit worker-reported evidence; independent review remains required."""
         return identities.dispatch(token,"complete_task",{"mission":mission,"task":task,"lease":lease,"success":success,"evidence":evidence,"summary":summary})
+    @server.tool()
+    def effect_reserve(mission:str,task:str,lease:str,request_hash:str)->dict:
+        """Reserve once before a trusted external adapter dispatches; never retry an ambiguous reservation."""
+        return identities.dispatch(token,"effect_reserve",dict(mission=mission,task=task,lease=lease,request_hash=request_hash))
+    @server.tool()
+    def effect_receipt(handoff:str,lease:str,provider_ref:str,observation:str)->dict:
+        """Record a worker observation; not independent reconciliation."""
+        return identities.dispatch(token,"effect_receipt",dict(handoff=handoff,lease=lease,provider_ref=provider_ref,observation=observation))
     return server
 
 def main():
