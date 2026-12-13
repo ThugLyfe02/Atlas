@@ -81,3 +81,34 @@ class SealedEvaluationTests(unittest.TestCase):
             self.assertEqual(self.t.recall(asset,"operator")["sealed_receipts"],sorted(receipts))
             s.retire_cohort(security,cohorts[0],"exposed fixture")
             with self.assertRaises(Conflict):self.t.recall(asset,"operator")
+
+    def test_rotation_preserves_asset_identity(self):
+        import subprocess
+        from pathlib import Path
+        from atlas.sealed_evaluation import SealedEvaluation,commitment,evaluate_private
+        from atlas.qualification_renewal import QualificationRenewal
+        g=Governance(self.k);security=g.issue("security","security",600,"operator")
+        s=SealedEvaluation(self.k);q=QualificationRenewal(self.k)
+        c=Campaign(self.k).run(self.suite(300),["identity"],50,"operator")
+        n=self.t.nominate(self.p,c["id"]);r=self.t.reproduce(self.e,n,self.suite(400))
+        receipts=[];keys=[]
+        with tempfile.TemporaryDirectory() as d:
+            for j in range(2):
+                key=Path(d)/("key"+str(j))
+                subprocess.run(["openssl","genpkey","-algorithm","ED25519","-out",str(key)],check=True,capture_output=True)
+                kid=s.register(security,subprocess.check_output(["openssl","pkey","-in",str(key),"-pubout"],text=True));keys.append(kid)
+                private=[dict(id="p"+str(i),input="  SECRET "+str(j*100+i)+"  ",expected="secret "+str(j*100+i),critical=i==19) for i in range(20)]
+                salt="b"*64
+                ch=s.challenge(security,n,kid,commitment(private,salt),300)
+                receipts.append(s.admit(self.e,**evaluate_private(ch,private,salt,key))["id"])
+            ev=Cortex(self.k).add("rotation fixture","fixture",[],600,"operator")["id"]
+            asset=self.t.release(self.r,r["id"],[ev],sealed_receipt=receipts[0])
+            s.revoke(security,keys[0])
+            with self.assertRaises(Conflict):self.t.recall(asset,"operator")
+            plan=q.propose(security,asset,[receipts[1]],0)
+            with self.assertRaises(Forbidden):q.approve(security,plan["id"])
+            q.approve(self.r,plan["id"])
+            self.assertEqual(self.t.recall(asset,"operator")["id"],asset)
+            with self.assertRaises(Conflict):q.approve(self.r,plan["id"])
+            self.t.revoke(asset,"operator")
+            with self.assertRaises(Conflict):q.propose(security,asset,[receipts[0]],1)

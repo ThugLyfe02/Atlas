@@ -143,6 +143,10 @@ class SealedEvaluation:
         if body["commitment"]!=c["commitment"] or (check_expiry and c["expires"]<=self.k.clock()):raise Conflict("challenge unavailable")
         key=db.execute("SELECT public,revoked FROM sealed_key WHERE id=?",(c["key"],)).fetchone()
         if not key or key["revoked"]:raise Conflict("key revoked")
+        with tempfile.TemporaryDirectory() as d:
+            path=Path(d)/"pub";path.write_text(key["public"])
+            der=openssl(["pkey","-pubin","-in",str(path),"-outform","DER"])
+        if digest(der.hex())!=c["key"]:raise Conflict("registered key fingerprint mismatch")
         verify(key["public"],body,signature)
         reports=body["reports"]
         if not isinstance(reports,list) or len(reports)!=len(c["baselines"]):raise ValueError("report count")

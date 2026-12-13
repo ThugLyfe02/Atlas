@@ -249,6 +249,8 @@ class Treasury:
         if b.get("parents",[])!=n.get("parents",[]): raise Conflict("lineage mismatch")
         from .sealed_evaluation import SealedEvaluation
         receipts=b.get("sealed_receipts",[b["sealed_receipt"]] if b.get("sealed_receipt") else [])
+        from .qualification_renewal import QualificationRenewal
+        _,receipts=QualificationRenewal(self.k).current(db,asset,receipts)
         SealedEvaluation(self.k).require_quorum(db,r["nomination"],receipts,b["release_principal"])
         if n.get("conserve"):
             from .conservation import check

@@ -56,6 +56,12 @@ class Governance:
             if set(args)!=required:raise ValueError('invalid cost arguments')
             c=CostReconciliation(self.k)
             return (c.observe if name=='cost_observe' else c.settle)(token,**args)
+        if name in ("qualification_renewal_propose","qualification_renewal_approve"):
+            from .qualification_renewal import QualificationRenewal
+            required={"asset","receipts","expected_generation"} if name=="qualification_renewal_propose" else {"proposal"}
+            if set(args)!=required:raise ValueError("invalid renewal arguments")
+            q=QualificationRenewal(self.k)
+            return (q.propose if name=="qualification_renewal_propose" else q.approve)(token,**args)
         if name in ("sealed_policy","sealed_retire_cohort"):
             from .sealed_evaluation import SealedEvaluation
             required={"minimum"} if name=="sealed_policy" else {"cohort","reason"}

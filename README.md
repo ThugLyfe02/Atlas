@@ -240,3 +240,7 @@ Security credentials register Ed25519 public keys (`sealed_register`), reserve a
 ### Mandatory sealed qualification
 
 Security may set a monotonic workspace-wide minimum of 1–5 signed receipts using `sealed_policy`. Existing assets without the required quorum become unavailable for recall; configure only after planning migration. Multiple distinct registered keys and evaluator principals may qualify one nomination with distinct exact commitments. `sealed_retire_cohort` permanently invalidates a commitment and dependent assets. Legacy single-receipt APIs remain supported. Distinct keys and accounts do not prove independent organizations, and rotation currently requires a new nomination/release if an existing bound receipt is revoked.
+
+### Append-only assurance renewal
+
+Security may propose a replacement signed receipt set using `qualification_renewal_propose`; a separate release principal approves it via `qualification_renewal_approve`. Renewal preserves the immutable asset ID and ancestry, verifies current evidence and conservation, and uses generation fencing. A revoked asset itself cannot be restored. Receipt replacement can restore an asset whose old signing key was revoked only after fresh eligible receipts are available. Public-key fingerprints are rechecked during signature verification. The original release receipt remains historical; the current renewal projection controls recall. This does not prove organizational independence.
