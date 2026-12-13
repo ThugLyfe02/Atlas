@@ -46,6 +46,12 @@ class Governance:
     def dispatch(self,token,name,args):
         principal,role=self.authenticate(token)
         if not isinstance(args,dict): raise ValueError("object required")
+        if name in ("package_quorum_configure","package_countersign"):
+            from .package_quorum import PackageQuorum
+            required={"minimum"} if name=="package_quorum_configure" else {"package","key","signature"}
+            if set(args)!=required:raise ValueError("invalid quorum arguments")
+            q=PackageQuorum(self.k)
+            return (q.configure if name=="package_quorum_configure" else q.countersign)(token,**args)
         if name in ("package_key_register","package_sign","package_signing_enable","package_key_revoke"):
             from .package_signing import PackageSigning
             fields={"package_key_register":{"publisher","public"},"package_sign":{"package","key","signature"},"package_signing_enable":set(),"package_key_revoke":{"key"}}
