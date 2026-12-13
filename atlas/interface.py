@@ -415,6 +415,12 @@ SCHEMAS.update({
 })
 OP_ONLY.update(("methodology_allocate","methodology_allocation_observe"))
 
+SCHEMAS.update({
+ "package_transparency_checkpoint":("Create a redacted Merkle checkpoint for package journal events.",{},[]),
+ "package_transparency_prove":("Prove package event inclusion in an exact historical checkpoint.",{"checkpoint":{"type":"object"},"event_seq":{"type":"integer"}},["checkpoint","event_seq"])
+})
+OP_ONLY.update(("package_transparency_checkpoint","package_transparency_prove"))
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -438,6 +444,10 @@ def dispatch(k,role,name,a):
         from .pipeline_optimizer import PipelineOptimizer
         p=PipelineOptimizer(k)
         return (p.create if name=="pipeline_optimize" else p.differential)(actor=role,**a)
+    if name in ("package_transparency_checkpoint","package_transparency_prove"):
+        from .package_transparency import PackageTransparency
+        t=PackageTransparency(k)
+        return (t.checkpoint if name=="package_transparency_checkpoint" else t.prove)(actor=role,**a)
     if name in ("package_inventory","package_impact"):
         from .package_inventory import inventory,impact
         return (inventory if name=="package_inventory" else impact)(k,actor=role,**a)
