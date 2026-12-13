@@ -87,75 +87,116 @@ class Treasury:
             cur=db.execute("INSERT OR IGNORE INTO treasury_nomination VALUES (?,?)",(nid,canonical(body)))
             if cur.rowcount:self.k.event(db,principal,"treasury.nominated",{"id":nid})
             return nid
+    def _prepare_reproduction(self,db,principal,nomination,suite,reservation=None):
+        self.install(db); f=Factory(self.k);f.install(db);Campaign(self.k).install(db)
+        db.execute("CREATE TABLE IF NOT EXISTS treasury_pending(nomination TEXT PRIMARY KEY REFERENCES treasury_nomination(id),suite TEXT UNIQUE NOT NULL)")
+        n=self.load(db,"treasury_nomination",nomination)
+        if principal in (n["proposer"],n.get("source_evaluator")): raise Forbidden("independent fresh reproduction required")
+        for parent in n.get("parents",[]): self._usable(db,parent)
+        if n.get("optimizer")=="antibody":
+            from .antibody import Antibody
+            repair=Antibody(self.k); historical=repair.historical(db,n["repaired_from"])
+            if sorted(n["regressions"])!=sorted(i for i,_ in historical): raise Conflict("repair regression corpus changed")
+            if not all(transform(c["input"],n["candidate"])==c["expected"] for _,c in historical): raise Conflict("regression failed")
+            repair.exclude(db,n["repaired_from"],suite,historical)
+        conservation=None
+        if n.get("conserve"):
+            from .conservation import check
+            sources=n.get("parents",[])+([n["repaired_from"]] if n.get("repaired_from") else [])
+            conservation=check(db,self.k,n["candidate"],sources)
+            if not conservation["cases"] or not conservation["passed"]: raise Conflict("critical competency conservation failed")
+            from .conservation import constraints
+            regression_inputs={digest(c["input"]) for c in constraints(db,self.k,sources).values()}
+            if regression_inputs & {digest(c["input"]) for c in f.load(db,"factory_suite",suite)["cases"]}:raise Conflict("historical regression overlap")
+        if suite==n["source_suite"]: raise Conflict("fresh cohort required")
+        original=f.load(db,"factory_suite",n["source_suite"])["cases"]
+        new=f.load(db,"factory_suite",suite)["cases"]
+        inputs={digest(c["input"]) for c in new}
+        if {digest(c["input"]) for c in original}&inputs: raise Conflict("source cohort overlap")
+        for parent in n.get("parents",[]):
+            for ancestor in self._lineage(db,parent):
+                _,ar,an=self._usable_single(db,ancestor)
+                prior={ar["suite"],an["source_suite"]}
+                for table in ("frontier_trial","meta_ablation","reuse_trial"):
+                    if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",(table,)).fetchone():
+                        prior.update(x[0] for x in db.execute("SELECT suite FROM "+table+" WHERE asset=?",(ancestor,)))
+                from .cohort import linked_suites
+                prior.update(linked_suites(db,ancestor))
+                for sid in prior:
+                    if inputs & {digest(c["input"]) for c in f.load(db,"factory_suite",sid)["cases"]}: raise Conflict("ancestor cohort overlap")
+        reserved=db.execute("SELECT report FROM experiment_holdout WHERE suite=?",(suite,)).fetchone()
+        if reservation is None and reserved:raise Conflict("holdout consumed")
+        if reservation is not None and (not reserved or json.loads(reserved[0])!=reservation):raise Conflict("evaluation reservation lost")
+        pending=db.execute("SELECT suite FROM treasury_pending WHERE nomination=?",(nomination,)).fetchone()
+        if reservation is None and pending:raise Conflict("nomination already reserved")
+        if reservation is not None and (not pending or pending[0]!=suite):raise Conflict("nomination reservation lost")
+        if db.execute("SELECT 1 FROM treasury_reproduction WHERE nomination=?",(nomination,)).fetchone(): raise Conflict("nomination already evaluated")
+        hold=[c for c in new if c["split"]=="holdout"]
+        return n,hold,conservation
+    def _evaluate_reproduction(self,principal,nomination,suite,n,hold,conservation,isolated):
+        rows=[dict(id=c["id"],baseline=transform(c["input"],n["baseline"])==c["expected"],candidate=transform(c["input"],n["candidate"])==c["expected"],baseline_cost=len(n["baseline"]),candidate_cost=len(n["candidate"]),critical=c["critical"]) for c in hold]
+        process_receipt=None
+        if isolated:
+            from .evaluator_process import run
+            programs=[n["baseline"],n["candidate"]]+(n["baselines"][1:] if n.get("optimizer")=="linker" else [])
+            process_receipt=run(programs,hold)
+            for row,result in zip(rows,process_receipt["results"]):
+                if result["correct"][:2]!=[row["baseline"],row["candidate"]]:raise Conflict("independent process disagreement")
+        report=paired_gain(rows)
+        comparisons=[]
+        if n.get("optimizer")=="linker":
+            for index,program in enumerate(n["baselines"]):
+                comparison_rows=[dict(row,baseline=transform(c["input"],program)==c["expected"],baseline_cost=len(program)) for row,c in zip(rows,hold)]
+                if process_receipt and any(result["correct"][0 if index==0 else index+1]!=row["baseline"] for row,result in zip(comparison_rows,process_receipt["results"])):raise Conflict("independent component disagreement")
+                comparison=paired_gain(comparison_rows)
+                comparisons.append(comparison)
+            report["superiority_signal"]=all(x["superiority_signal"] and x["p_one_sided"]<=.05/len(comparisons) for x in comparisons)
+        b={"nomination":nomination,"suite":suite,"evaluator":principal,"rows":rows,"report":report,"scope":"deterministic local reproduction","cost_units":"transform steps","deployment_authorized":False}
+        if comparisons: b["component_comparisons"]=comparisons
+        if process_receipt is not None:b["process_reproduction"]={"request":process_receipt["request"],"receipt":digest(process_receipt),"scope":"same-host subprocess cross-check; not independent host"}
+        if conservation is not None: b["conservation"]=conservation
+        return b
+    def _settle_reproduction(self,db,b,reservation=None):
+        rid=digest(b);nomination=b["nomination"];suite=b["suite"]
+        db.execute("INSERT INTO treasury_reproduction VALUES (?,?,?,?)",(rid,nomination,suite,canonical(b)))
+        payload=canonical({"id":rid,"scope":b["scope"]})
+        if reservation is None:
+            db.execute("INSERT INTO experiment_holdout VALUES (?,?)",(suite,payload))
+        else:
+            db.execute("UPDATE experiment_holdout SET report=? WHERE suite=?",(payload,suite))
+            db.execute("DELETE FROM treasury_pending WHERE nomination=?",(nomination,))
+        self.k.event(db,b["evaluator"],"treasury.reproduced",{"id":rid,"eligible":b["report"]["superiority_signal"]})
+        return {"id":rid,**b}
     def reproduce(self,token,nomination,suite,isolated=False):
         if type(isolated) is not bool:raise ValueError("isolated flag")
-        g=Governance(self.k); principal,role=g.authenticate(token)
-        if role!="evaluator": raise Forbidden("evaluator only")
+        g=Governance(self.k);principal,role=g.authenticate(token)
+        if role!="evaluator":raise Forbidden("evaluator only")
+        guard=g._guard(token,principal,role)
         with self.k.tx() as db:
-            g._guard(token,principal,role)(db); self.install(db); f=Factory(self.k);f.install(db);Campaign(self.k).install(db)
-            n=self.load(db,"treasury_nomination",nomination)
-            if principal in (n["proposer"],n.get("source_evaluator")): raise Forbidden("independent fresh reproduction required")
-            for parent in n.get("parents",[]): self._usable(db,parent)
-            if n.get("optimizer")=="antibody":
-                from .antibody import Antibody
-                repair=Antibody(self.k); historical=repair.historical(db,n["repaired_from"])
-                if sorted(n["regressions"])!=sorted(i for i,_ in historical): raise Conflict("repair regression corpus changed")
-                if not all(transform(c["input"],n["candidate"])==c["expected"] for _,c in historical): raise Conflict("regression failed")
-                repair.exclude(db,n["repaired_from"],suite,historical)
-            conservation=None
-            if n.get("conserve"):
-                from .conservation import check
-                sources=n.get("parents",[])+([n["repaired_from"]] if n.get("repaired_from") else [])
-                conservation=check(db,self.k,n["candidate"],sources)
-                if not conservation["cases"] or not conservation["passed"]: raise Conflict("critical competency conservation failed")
-                from .conservation import constraints
-                regression_inputs={digest(c["input"]) for c in constraints(db,self.k,sources).values()}
-                if regression_inputs & {digest(c["input"]) for c in f.load(db,"factory_suite",suite)["cases"]}:raise Conflict("historical regression overlap")
-            if suite==n["source_suite"]: raise Conflict("fresh cohort required")
-            original=f.load(db,"factory_suite",n["source_suite"])["cases"]
-            new=f.load(db,"factory_suite",suite)["cases"]
-            inputs={digest(c["input"]) for c in new}
-            if {digest(c["input"]) for c in original}&inputs: raise Conflict("source cohort overlap")
-            for parent in n.get("parents",[]):
-                for ancestor in self._lineage(db,parent):
-                    _,ar,an=self._usable_single(db,ancestor)
-                    prior={ar["suite"],an["source_suite"]}
-                    for table in ("frontier_trial","meta_ablation","reuse_trial"):
-                        if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",(table,)).fetchone():
-                            prior.update(x[0] for x in db.execute("SELECT suite FROM "+table+" WHERE asset=?",(ancestor,)))
-                    from .cohort import linked_suites
-                    prior.update(linked_suites(db,ancestor))
-                    for sid in prior:
-                        if inputs & {digest(c["input"]) for c in f.load(db,"factory_suite",sid)["cases"]}: raise Conflict("ancestor cohort overlap")
-            if db.execute("SELECT 1 FROM experiment_holdout WHERE suite=?",(suite,)).fetchone(): raise Conflict("holdout consumed")
-            if db.execute("SELECT 1 FROM treasury_reproduction WHERE nomination=?",(nomination,)).fetchone(): raise Conflict("nomination already evaluated")
-            hold=[c for c in new if c["split"]=="holdout"]
-            rows=[dict(id=c["id"],baseline=transform(c["input"],n["baseline"])==c["expected"],candidate=transform(c["input"],n["candidate"])==c["expected"],baseline_cost=len(n["baseline"]),candidate_cost=len(n["candidate"]),critical=c["critical"]) for c in hold]
-            process_receipt=None
-            if isolated:
-                from .evaluator_process import run
-                programs=[n["baseline"],n["candidate"]]+(n["baselines"][1:] if n.get("optimizer")=="linker" else [])
-                process_receipt=run(programs,hold)
-                for row,result in zip(rows,process_receipt["results"]):
-                    if result["correct"][:2]!=[row["baseline"],row["candidate"]]:raise Conflict("independent process disagreement")
-            report=paired_gain(rows)
-            comparisons=[]
-            if n.get("optimizer")=="linker":
-                for index,program in enumerate(n["baselines"]):
-                    comparison_rows=[dict(row,baseline=transform(c["input"],program)==c["expected"],baseline_cost=len(program)) for row,c in zip(rows,hold)]
-                    if process_receipt and any(result["correct"][0 if index==0 else index+1]!=row["baseline"] for row,result in zip(comparison_rows,process_receipt["results"])):raise Conflict("independent component disagreement")
-                    comparison=paired_gain(comparison_rows)
-                    comparisons.append(comparison)
-                report["superiority_signal"]=all(x["superiority_signal"] and x["p_one_sided"]<=.05/len(comparisons) for x in comparisons)
-            b={"nomination":nomination,"suite":suite,"evaluator":principal,"rows":rows,"report":report,"scope":"deterministic local reproduction","cost_units":"transform steps","deployment_authorized":False}
-            if comparisons: b["component_comparisons"]=comparisons
-            if process_receipt is not None:b["process_reproduction"]={"request":process_receipt["request"],"receipt":digest(process_receipt),"scope":"same-host subprocess cross-check; not independent host"}
-            if conservation is not None: b["conservation"]=conservation
-            rid=digest(b)
-            db.execute("INSERT INTO treasury_reproduction VALUES (?,?,?,?)",(rid,nomination,suite,canonical(b)))
-            db.execute("INSERT INTO experiment_holdout VALUES (?,?)",(suite,canonical({"id":rid,"scope":b["scope"]})))
-            self.k.event(db,principal,"treasury.reproduced",{"id":rid,"eligible":report["superiority_signal"]})
-            return {"id":rid,**b}
+            guard(db)
+            n,hold,conservation=self._prepare_reproduction(db,principal,nomination,suite)
+            if not isolated:
+                return self._settle_reproduction(db,self._evaluate_reproduction(principal,nomination,suite,n,hold,conservation,False))
+            import secrets
+            reservation={"scope":"Treasury reserved holdout","reservation":secrets.token_hex(32),"nomination":nomination,"evaluator":principal}
+            db.execute("INSERT INTO treasury_pending VALUES (?,?)",(nomination,suite))
+            db.execute("INSERT INTO experiment_holdout VALUES (?,?)",(suite,canonical(reservation)))
+            self.k.event(db,principal,"treasury.reserved",{"suite":suite,"nomination":nomination,"reservation":reservation["reservation"]})
+        try:
+            b=self._evaluate_reproduction(principal,nomination,suite,n,hold,conservation,True)
+            with self.k.tx() as db:
+                guard(db)
+                current=self._prepare_reproduction(db,principal,nomination,suite,reservation)
+                if current!=(n,hold,conservation):raise Conflict("qualification inputs changed")
+                return self._settle_reproduction(db,b,reservation)
+        except BaseException:
+            with self.k.tx() as db:
+                row=db.execute("SELECT report FROM experiment_holdout WHERE suite=?",(suite,)).fetchone()
+                if row and json.loads(row[0])==reservation:
+                    db.execute("UPDATE experiment_holdout SET report=? WHERE suite=?",(canonical({**reservation,"scope":"Treasury failed; holdout retired"}),suite))
+                    db.execute("DELETE FROM treasury_pending WHERE nomination=? AND suite=?",(nomination,suite))
+                    self.k.event(db,principal,"treasury.failed",{"suite":suite,"nomination":nomination})
+            raise
     def release(self,token,reproduction,evidence):
         g=Governance(self.k); principal,role=g.authenticate(token)
         if role!="release": raise Forbidden("release only")

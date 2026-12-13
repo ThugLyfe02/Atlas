@@ -45,4 +45,18 @@ class EvaluatorProcessTests(unittest.TestCase):
             return result
         with patch("atlas.evaluator_process.run",side_effect=wrong):
             with self.assertRaises(Conflict):self.t.reproduce(self.e,n,suite,isolated=True)
-        self.assertTrue(self.t.reproduce(self.e,n,suite,isolated=True)["report"]["superiority_signal"])
+        with self.assertRaises(Conflict):self.t.reproduce(self.e,n,suite,isolated=True)
+        self.assertTrue(self.t.reproduce(self.e,n,self.suite(500),isolated=True)["report"]["superiority_signal"])
+
+    def test_subprocess_does_not_hold_writer_lock(self):
+        from unittest.mock import patch
+        from atlas.evaluator_process import run
+        c=Campaign(self.k).run(self.suite(300),["identity"],50,"operator")
+        n=self.t.nominate(self.p,c["id"]);suite=self.suite(400)
+        def check(programs,cases):
+            with self.k.tx() as db:
+                db.execute("CREATE TABLE fixture_concurrent_write(id INTEGER)")
+            with self.assertRaises(Conflict):self.t.reproduce(self.e,n,self.suite(500))
+            return run(programs,cases)
+        with patch("atlas.evaluator_process.run",side_effect=check):
+            self.assertTrue(self.t.reproduce(self.e,n,suite,isolated=True)["report"]["superiority_signal"])
