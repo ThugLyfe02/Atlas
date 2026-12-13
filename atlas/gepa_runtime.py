@@ -1,0 +1,52 @@
+"""Real GEPA search over ATLAS's allowlisted local transformation programs.
+Deterministic proposal callback; no LLM, network, arbitrary code, or deployment.
+"""
+import json
+from .core import canonical,digest,Conflict,Forbidden
+from .factory import Factory
+from .campaign import Campaign
+from .experiments import transform
+from .compounding import paired_gain
+
+def optimize_local(cases,budget):
+    from gepa import optimize
+    from gepa.core.adapter import EvaluationBatch
+    train=[c for c in cases if c["split"]=="train"];val=[c for c in cases if c["split"]=="validation"]
+    class Adapter:
+        def __init__(self):self.calls=0
+        def evaluate(self,batch,candidate,capture_traces=False):
+            if self.calls+len(batch)>budget:raise RuntimeError("metric budget exhausted")
+            self.calls+=len(batch)
+            program=json.loads(candidate["program"])
+            outputs=[transform(c["input"],program) for c in batch]
+            scores=[float(y==c["expected"]) for c,y in zip(batch,outputs)]
+            return EvaluationBatch(outputs=outputs,scores=scores,trajectories=[{"correct":s==1} for s in scores] if capture_traces else None)
+        def make_reflective_dataset(self,candidate,eval_batch,components_to_update):
+            return {"program":eval_batch.trajectories or []}
+    adapter=Adapter()
+    def propose(candidate,reflective_dataset,components_to_update,**kwargs):
+        return {"program":canonical(["strip","lower"])}
+    result=optimize(seed_candidate={"program":canonical(["identity"])},trainset=train,valset=val,adapter=adapter,custom_candidate_proposer=propose,max_metric_calls=budget-2*max(len(train),len(val)),reflection_minibatch_size=2,seed=0,display_progress_bar=False)
+    return json.loads(result.best_candidate["program"]),adapter.calls
+
+class GEPAResearch:
+    def __init__(self,k):self.k=k
+    def run(self,suite,budget,actor):
+        if actor!="operator":raise Forbidden("operator only")
+        if type(budget) is not int or not 100<=budget<=10000:raise ValueError("metric budget")
+        with self.k.tx() as db:
+            f=Factory(self.k);f.install(db);Campaign(self.k).install(db)
+            if db.execute("SELECT 1 FROM experiment_holdout WHERE suite=?",(suite,)).fetchone():raise Conflict("holdout consumed")
+            cases=f.load(db,"factory_suite",suite)["cases"]
+            if len(cases)>100 or any(not isinstance(c["input"],str) or not isinstance(c["expected"],str) or len(c["input"])>1000 or len(c["expected"])>3000 for c in cases):raise ValueError("bounded text cohort")
+            hold=[c for c in cases if c["split"]=="holdout"]
+            if budget<2*len(hold)+4*len(cases):raise ValueError("insufficient budget")
+            candidate,calls=optimize_local(cases,budget-2*len(hold))
+            rows=[dict(id=c["id"],baseline=transform(c["input"],["identity"])==c["expected"],candidate=transform(c["input"],candidate)==c["expected"],baseline_cost=1,candidate_cost=len(candidate),critical=c["critical"]) for c in hold]
+            body={"suite":suite,"baseline":["identity"],"candidate":candidate,"metric_calls":calls+2*len(hold),"budget":budget,"report":paired_gain(rows),"scope":"real GEPA engine with deterministic proposal callback and local transforms","deployment_authorized":False}
+            key=digest(body)
+            db.execute("CREATE TABLE IF NOT EXISTS gepa_campaign(id TEXT PRIMARY KEY,body TEXT NOT NULL)")
+            db.execute("INSERT INTO gepa_campaign VALUES (?,?)",(key,canonical(body)))
+            db.execute("INSERT INTO experiment_holdout VALUES (?,?)",(suite,canonical({"id":key,"scope":body["scope"]})))
+            self.k.event(db,actor,"gepa.executed",{"id":key,"suite":suite})
+            return {"id":key,**body}

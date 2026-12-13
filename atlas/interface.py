@@ -154,6 +154,9 @@ SCHEMAS["treasury_export"]=("Export redacted qualified local program receipt.",{
 SCHEMAS["research_compare"]=("Compare two bounded search methods under matched evaluation-call budgets.",{"suite":{"type":"string"},"cap":{"type":"integer"}},["suite","cap"])
 OP_ONLY.update({"treasury_export","research_compare"})
 
+SCHEMAS["gepa_run"]=("Run optional GEPA local research under a bounded metric-call budget.",{"suite":{"type":"string"},"budget":{"type":"integer"}},["suite","budget"])
+OP_ONLY.add("gepa_run")
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -172,6 +175,9 @@ def dispatch(k,role,name,a):
     if name=="frontier_inventory":
         from .frontier import Frontier
         return Frontier(k).inventory(role)
+    if name=="gepa_run":
+        from .gepa_runtime import GEPAResearch
+        return GEPAResearch(k).run(**a,actor=role)
     if name=="treasury_export":
         from .portability import Portability
         return Portability(k).export(**a,actor=role)
