@@ -31,6 +31,10 @@ class MetaScience:
                 prior={ar["suite"],an["source_suite"]}
                 prior.update(x[0] for x in db.execute("SELECT suite FROM frontier_trial WHERE asset=?",(ancestor,)))
                 prior.update(x[0] for x in db.execute("SELECT suite FROM meta_ablation WHERE asset=?",(ancestor,)))
+                from .cohort import linked_suites
+                prior.update(linked_suites(db,ancestor))
+                if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='reuse_trial'").fetchone():
+                    prior.update(x[0] for x in db.execute("SELECT suite FROM reuse_trial WHERE asset=?",(ancestor,)))
                 for sid in prior:
                     if inputs & {digest(c["input"]) for c in f.load(db,"factory_suite",sid)["cases"]}: raise Conflict("cohort overlap")
             hold=[c for c in cases if c["split"]=="holdout"]

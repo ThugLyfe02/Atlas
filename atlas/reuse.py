@@ -32,6 +32,8 @@ class Reuse:
                 for table in ("frontier_trial","meta_ablation","reuse_trial"):
                     if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",(table,)).fetchone():
                         prior.update(x[0] for x in db.execute("SELECT suite FROM "+table+" WHERE asset=?",(ancestor,)))
+                from .cohort import linked_suites
+                prior.update(linked_suites(db,ancestor))
                 for sid in prior:
                     if inputs & {digest(c["input"]) for c in f.load(db,"factory_suite",sid)["cases"]}:raise Conflict("cohort overlap")
             program=b["program"]

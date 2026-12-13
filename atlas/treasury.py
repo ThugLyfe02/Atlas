@@ -36,8 +36,22 @@ class Treasury:
             if not r and db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='gepa_campaign'").fetchone():
                 r=db.execute("SELECT body FROM gepa_campaign WHERE id=?",(campaign,)).fetchone()
                 source="gepa"
+            if not r and db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='linker_trial'").fetchone():
+                r=db.execute("SELECT body FROM linker_trial WHERE id=?",(campaign,)).fetchone()
+                source="linker"
             if not r: raise Missing("campaign absent")
             b=json.loads(r[0])
+            if source=="linker":
+                if digest(b)!=campaign or not b["research_eligible"]: raise Conflict("composition ineligible")
+                if parents and parents!=b["assets"]: raise Conflict("composition parents fixed by receipt")
+                parents=b["assets"]
+                programs=[self._usable(db,a)[0]["program"] for a in parents]
+                if [s for program in programs for s in program]!=b["candidate"]: raise Conflict("composition mismatch")
+                body={"campaign":campaign,"proposer":principal,"baseline":programs[0],"baselines":programs,"candidate":b["candidate"],"source_suite":b["suite"],"source_evaluator":b["evaluator"],"parents":parents,"optimizer":"linker","authority":"none"}
+                nid=digest(body)
+                cur=db.execute("INSERT OR IGNORE INTO treasury_nomination VALUES (?,?)",(nid,canonical(body)))
+                if cur.rowcount:self.k.event(db,principal,"treasury.nominated",{"id":nid})
+                return nid
             if digest(b)!=campaign or not b["report"]["superiority_signal"]: raise Conflict("campaign ineligible")
             for parent in parents:
                 pb,_,_=self._usable(db,parent)
@@ -55,7 +69,7 @@ class Treasury:
         with self.k.tx() as db:
             g._guard(token,principal,role)(db); self.install(db); f=Factory(self.k);f.install(db);Campaign(self.k).install(db)
             n=self.load(db,"treasury_nomination",nomination)
-            if principal==n["proposer"]: raise Forbidden("self evaluation")
+            if principal in (n["proposer"],n.get("source_evaluator")): raise Forbidden("independent fresh reproduction required")
             for parent in n.get("parents",[]): self._usable(db,parent)
             if suite==n["source_suite"]: raise Conflict("fresh cohort required")
             original=f.load(db,"factory_suite",n["source_suite"])["cases"]
@@ -69,6 +83,8 @@ class Treasury:
                     for table in ("frontier_trial","meta_ablation","reuse_trial"):
                         if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",(table,)).fetchone():
                             prior.update(x[0] for x in db.execute("SELECT suite FROM "+table+" WHERE asset=?",(ancestor,)))
+                    from .cohort import linked_suites
+                    prior.update(linked_suites(db,ancestor))
                     for sid in prior:
                         if inputs & {digest(c["input"]) for c in f.load(db,"factory_suite",sid)["cases"]}: raise Conflict("ancestor cohort overlap")
             if db.execute("SELECT 1 FROM experiment_holdout WHERE suite=?",(suite,)).fetchone(): raise Conflict("holdout consumed")
@@ -76,7 +92,14 @@ class Treasury:
             hold=[c for c in new if c["split"]=="holdout"]
             rows=[dict(id=c["id"],baseline=transform(c["input"],n["baseline"])==c["expected"],candidate=transform(c["input"],n["candidate"])==c["expected"],baseline_cost=len(n["baseline"]),candidate_cost=len(n["candidate"]),critical=c["critical"]) for c in hold]
             report=paired_gain(rows)
+            comparisons=[]
+            if n.get("optimizer")=="linker":
+                for program in n["baselines"]:
+                    comparison=paired_gain([dict(row,baseline=transform(c["input"],program)==c["expected"],baseline_cost=len(program)) for row,c in zip(rows,hold)])
+                    comparisons.append(comparison)
+                report["superiority_signal"]=all(x["superiority_signal"] and x["p_one_sided"]<=.05/len(comparisons) for x in comparisons)
             b={"nomination":nomination,"suite":suite,"evaluator":principal,"rows":rows,"report":report,"scope":"deterministic local reproduction","cost_units":"transform steps","deployment_authorized":False}
+            if comparisons: b["component_comparisons"]=comparisons
             rid=digest(b)
             db.execute("INSERT INTO treasury_reproduction VALUES (?,?,?,?)",(rid,nomination,suite,canonical(b)))
             db.execute("INSERT INTO experiment_holdout VALUES (?,?)",(suite,canonical({"id":rid,"scope":b["scope"]})))
@@ -90,7 +113,7 @@ class Treasury:
             g._guard(token,principal,role)(db);self.install(db)
             r=self.load(db,"treasury_reproduction",reproduction)
             n=self.load(db,"treasury_nomination",r["nomination"])
-            if principal in (n["proposer"],r["evaluator"]): raise Forbidden("separate release authority required")
+            if principal in (n["proposer"],r["evaluator"],n.get("source_evaluator")): raise Forbidden("separate release authority required")
             if not r["report"]["superiority_signal"]: raise Conflict("reproduction failed")
             for parent in n.get("parents",[]): self._usable(db,parent)
             c=Cortex(self.k);c.install(db)
@@ -117,13 +140,18 @@ class Treasury:
         if b.get("parents",[])!=n.get("parents",[]): raise Conflict("lineage mismatch")
         return b,r,n
     def _lineage(self,db,asset):
-        seen=set(); stack=[asset]
+        seen=set(); active=set(); stack=[(asset,False)]
         while stack:
-            x=stack.pop()
-            if x in seen or len(seen)>=1000: raise Conflict("invalid or excessive lineage")
-            seen.add(x)
+            x,exit_node=stack.pop()
+            if exit_node:
+                active.remove(x);seen.add(x);continue
+            if x in active: raise Conflict("cyclic lineage")
+            if x in seen: continue
+            if len(seen)+len(active)>=1000: raise Conflict("excessive lineage")
+            active.add(x)
             b,_,_=self._usable_single(db,x)
-            stack.extend(b.get("parents",[]))
+            stack.append((x,True))
+            stack.extend((p,False) for p in b.get("parents",[]))
         return sorted(seen)
     def _usable(self,db,asset):
         self._lineage(db,asset)
