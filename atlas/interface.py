@@ -394,6 +394,12 @@ OP_ONLY.update(("pipeline_optimize","pipeline_differential"))
 SCHEMAS["methodology_selection_status"]=("Inspect current governed methodology selection.",{"slot":{"type":"string"}},["slot"])
 OP_ONLY.add("methodology_selection_status")
 
+SCHEMAS.update({
+ "package_inventory":("Inspect redacted package bill of materials.",{"lock":{"type":"string"}},["lock"]),
+ "package_impact":("Trace historical affected locks, plans, qualifications and mission tasks.",{"package":{"type":"string"}},["package"])
+})
+OP_ONLY.update(("package_inventory","package_impact"))
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -413,6 +419,9 @@ def dispatch(k,role,name,a):
         from .pipeline_optimizer import PipelineOptimizer
         p=PipelineOptimizer(k)
         return (p.create if name=="pipeline_optimize" else p.differential)(actor=role,**a)
+    if name in ("package_inventory","package_impact"):
+        from .package_inventory import inventory,impact
+        return (inventory if name=="package_inventory" else impact)(k,actor=role,**a)
     if name in ("package_resolve","package_compile","package_inspect"):
         from .intelligence_packages import IntelligencePackages
         p=IntelligencePackages(k)

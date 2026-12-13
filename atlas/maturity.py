@@ -2,6 +2,7 @@
 from .core import digest,Forbidden
 from .lab import verified_events
 GATES={
+ "signed_package_admission":("package.key_registered","package.signing_required","package.signed","package.key_revoked"),
  "package_supply_chain":("package.published","package.resolved","package.revoked"),
  "compiled_mission":("compiled.qualified","compiled.bound","compiled.task_executed"),
  "pipeline_optimization":("compiled.optimized",),
