@@ -46,6 +46,12 @@ class Governance:
     def dispatch(self,token,name,args):
         principal,role=self.authenticate(token)
         if not isinstance(args,dict): raise ValueError("object required")
+        if name in ("shadow_freeze","shadow_execute"):
+            from .shadow_campaign import ShadowCampaign
+            required={"baseline","candidate","suite"} if name=="shadow_freeze" else {"plan"}
+            if set(args)!=required:raise ValueError("invalid shadow arguments")
+            s=ShadowCampaign(self.k)
+            return (s.freeze if name=="shadow_freeze" else s.execute)(token,**args)
         if name in ("regression_propose","regression_approve"):
             from .regression_foundry import RegressionFoundry
             required={"audit"} if name=="regression_propose" else {"proposal","indices","evidence"}
