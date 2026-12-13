@@ -256,6 +256,9 @@ SCHEMAS.update({
 })
 OP_ONLY.update(("requalification_configure","requalification_tick"))
 
+SCHEMAS["capital_yield"]=("Inspect journal-derived intellectual asset utilization.",{},[])
+OP_ONLY.add("capital_yield")
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -268,6 +271,9 @@ def dispatch(k,role,name,a):
     if not isinstance(a,dict): raise ValueError("arguments must be object")
     _,props,required=SCHEMAS[name]
     if set(a)-set(props) or set(required)-set(a): raise ValueError("unexpected or missing arguments")
+    if name=="capital_yield":
+        from .capital_yield import report
+        return report(k,role)
     if name in ("requalification_configure","requalification_tick"):
         from .requalification_scheduler import RequalificationScheduler
         s=RequalificationScheduler(k)
