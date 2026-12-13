@@ -82,14 +82,19 @@ class Treasury:
             db.execute("INSERT INTO treasury_release VALUES (?,?,?)",(aid,reproduction,canonical(b)))
             self.k.event(db,principal,"treasury.released",{"id":aid,"reproduction":reproduction})
             return aid
+    def _usable(self,db,asset):
+        b=self.load(db,"treasury_release",asset)
+        if db.execute("SELECT 1 FROM treasury_revoked WHERE id=?",(asset,)).fetchone(): raise Conflict("asset revoked")
+        r=self.load(db,"treasury_reproduction",b["reproduction"])
+        n=self.load(db,"treasury_nomination",r["nomination"])
+        c=Cortex(self.k);c.install(db)
+        if not all(c.check(db,x,self.k.clock())["usable"] for x in b["evidence"]): raise Conflict("evidence unavailable")
+        if b["program"]!=n["candidate"] or not r["report"]["superiority_signal"]: raise Conflict("qualification mismatch")
+        return b,r,n
     def recall(self,asset,actor):
         if actor!="operator": raise Forbidden("operator only")
         with self.k.tx() as db:
-            self.install(db);b=self.load(db,"treasury_release",asset)
-            if db.execute("SELECT 1 FROM treasury_revoked WHERE id=?",(asset,)).fetchone(): raise Conflict("asset revoked")
-            r=self.load(db,"treasury_reproduction",b["reproduction"]);self.load(db,"treasury_nomination",r["nomination"])
-            c=Cortex(self.k);c.install(db)
-            if not all(c.check(db,x,self.k.clock())["usable"] for x in b["evidence"]): raise Conflict("evidence unavailable")
+            self.install(db);b,r,n=self._usable(db,asset)
             return {"id":asset,**b,"qualification":r["report"],"scope":r["scope"]}
     def inventory(self,actor):
         if actor!="operator": raise Forbidden("operator only")
