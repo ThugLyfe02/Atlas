@@ -46,6 +46,10 @@ class Governance:
     def dispatch(self,token,name,args):
         principal,role=self.authenticate(token)
         if not isinstance(args,dict): raise ValueError("object required")
+        if name=="research_retire":
+            from .research_recovery import ResearchRecovery
+            if set(args)!={"suite","reservation","evidence"}:raise ValueError("invalid retirement arguments")
+            return ResearchRecovery(self.k).retire(token,**args)
         if name=="tournament_run":
             from .research_tournament import Tournament
             if set(args)!={"baseline","challengers","suite"}:raise ValueError("invalid tournament arguments")

@@ -270,6 +270,12 @@ SCHEMAS.update({
 })
 OP_ONLY.update(("research_consume","research_inbox","research_admission_configure","research_admission_status"))
 
+SCHEMAS.update({
+ "research_runner_tick":("Execute bounded local research triage.",{"limit":{"type":"integer"}},["limit"]),
+ "research_quarantine":("Inspect quarantined research deliveries.",{},[])
+})
+OP_ONLY.update(("research_runner_tick","research_quarantine"))
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -328,6 +334,10 @@ def dispatch(k,role,name,a):
     if name=="research_allocate":
         from .research_portfolio import allocate
         return allocate(**a)
+    if name in ("research_runner_tick","research_quarantine"):
+        from .research_runner import ResearchRunner
+        r=ResearchRunner(k)
+        return (r.tick if name=="research_runner_tick" else r.quarantine)(**a,actor=role)
     if name in ("research_consume","research_inbox"):
         from .research_consumer import ResearchConsumer
         o=ResearchConsumer(k)
