@@ -66,6 +66,8 @@ class GEPAResearch:
                 if {digest(c["input"]) for c in cases}&{digest(c["input"]) for c in regression_cases.values()}:raise Conflict("historical regression overlap")
                 history=Antibody(self.k);history.install(db);history.exclude(db,parent,suite,[])
             reservation={"reservation":secrets.token_hex(32),"scope":"GEPA reserved holdout","parent":parent,"regression_corpus":fingerprint}
+            from .research_admission import ResearchAdmission
+            ResearchAdmission(self.k).reserve(db,reservation["reservation"],budget)
             db.execute("INSERT INTO experiment_holdout VALUES (?,?)",(suite,canonical(reservation)))
             self.k.event(db,actor,"gepa.reserved",{"suite":suite,"reservation":reservation["reservation"]})
         try:
@@ -96,6 +98,7 @@ class GEPAResearch:
                 db.execute("INSERT INTO gepa_campaign VALUES (?,?)",(key,canonical(body)))
                 db.execute("UPDATE experiment_holdout SET report=? WHERE suite=?",(canonical({"id":key,"scope":body["scope"]}),suite))
                 from .research_outbox import ResearchOutbox
+                ResearchAdmission(self.k).settle(db,reservation["reservation"],body["metric_calls"])
                 ResearchOutbox(self.k).emit(db,"gepa.completed",key)
                 self.k.event(db,actor,"gepa.executed",{"id":key,"suite":suite})
             return {"id":key,**body}
@@ -106,6 +109,7 @@ class GEPAResearch:
                 if row and json.loads(row[0])==reservation:
                     db.execute("UPDATE experiment_holdout SET report=? WHERE suite=?",(canonical({**reservation,"scope":"GEPA failed; holdout retired"}),suite))
                     from .research_outbox import ResearchOutbox
+                    ResearchAdmission(self.k).fail(db,reservation["reservation"])
                     ResearchOutbox(self.k).emit(db,"gepa.failed",suite)
                     self.k.event(db,actor,"gepa.failed",{"suite":suite,"reservation":reservation["reservation"]})
             raise

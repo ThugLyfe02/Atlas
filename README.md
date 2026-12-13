@@ -212,3 +212,7 @@ The operator may pass `parent` to `gepa_run`. The qualified parent supplies the 
 ## Durable research delivery
 
 GEPA settlement and failure retirement now atomically emit content-addressed research events into a local transactional outbox. Operator operations `research_event_claim`, `research_event_ack`, and `research_event_status` expose bounded leases, redelivery, stale-fence rejection and idempotent acknowledgments. Delivery is at least once; downstream consumers must deduplicate by event ID and reconcile external effects separately. No external consumer or Temporal deployment is implied.
+
+## Research triage and admission
+
+`research_consume` validates a fenced outbox lease and writes a durable local triage receipt atomically with acknowledgment. `research_inbox` lists receipts. GEPA outcomes and flywheel notices are supported; triage never automatically nominates, releases or dispatches work. Optional immutable workspace evaluation-call admission is configured with `research_admission_configure` (cap, parallel); GEPA reserves the full budget before search and settles actual recorded evaluation calls. Failed reservations retain their full charge; interrupted held reservations require operator investigation and cannot be automatically reused. This is not provider billing or distributed execution.

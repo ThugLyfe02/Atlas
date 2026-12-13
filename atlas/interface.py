@@ -262,6 +262,14 @@ OP_ONLY.add("capital_yield")
 SCHEMAS["effect_enforce"]=("Enable irreversible scoped effect receipt enforcement before mission execution.",{"mission":{"type":"string"}},["mission"])
 OP_ONLY.add("effect_enforce")
 
+SCHEMAS.update({
+ "research_consume":("Atomically triage a fenced research event.",{"event":{"type":"string"},"fence":{"type":"string"}},["event","fence"]),
+ "research_inbox":("Inspect persisted research triage receipts.",{},[]),
+ "research_admission_configure":("Configure workspace evaluation-call admission.",{"cap":{"type":"integer"},"parallel":{"type":"integer"}},["cap","parallel"]),
+ "research_admission_status":("Inspect workspace research admission.",{},[])
+})
+OP_ONLY.update(("research_consume","research_inbox","research_admission_configure","research_admission_status"))
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -320,6 +328,14 @@ def dispatch(k,role,name,a):
     if name=="research_allocate":
         from .research_portfolio import allocate
         return allocate(**a)
+    if name in ("research_consume","research_inbox"):
+        from .research_consumer import ResearchConsumer
+        o=ResearchConsumer(k)
+        return (o.consume if name=="research_consume" else o.inventory)(**a,actor=role)
+    if name in ("research_admission_configure","research_admission_status"):
+        from .research_admission import ResearchAdmission
+        o=ResearchAdmission(k)
+        return (o.configure if name=="research_admission_configure" else o.status)(**a,actor=role)
     if name.startswith("research_event_"):
         from .research_outbox import ResearchOutbox
         o=ResearchOutbox(k)
