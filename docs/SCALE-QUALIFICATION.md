@@ -1,0 +1,2 @@
+# Scale qualification
+The existing synthetic kernel campaign supports up to 10,000 missions. A dedicated CI workflow runs 10,000 missions with eight workers, verifies exact completion, budget accounting, journal integrity and authenticated backup restoration, and retains the receipt. It is a single-database synthetic workload, not distributed enterprise throughput. No success is claimed until the exact run completes. The existing 1,000-workflow gate is preserved.

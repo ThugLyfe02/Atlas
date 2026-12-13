@@ -9,7 +9,7 @@ from atlas.core import Kernel, Conflict
 from atlas.continuity import backup,anchor,verify_anchor
 
 def run(count=1000,workers=4):
-    if type(count) is not int or not 1<=count<=1000 or type(workers) is not int or not 1<=workers<=16:raise ValueError("bounded campaign")
+    if type(count) is not int or not 1<=count<=10000 or type(workers) is not int or not 1<=workers<=16:raise ValueError("bounded campaign")
     with tempfile.TemporaryDirectory(prefix="atlas-workflows-") as d:
         path=Path(d)/"db";k=Kernel(path);start=time.monotonic()
         spec={"goal":"qualification fixture","attempt_budget":2,"tasks":[{"id":"a","title":"observe","instruction":"fixture","kind":"research","effect":"read","verify":True}]}
