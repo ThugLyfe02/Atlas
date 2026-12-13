@@ -184,6 +184,9 @@ SCHEMAS.update({
 })
 OP_ONLY.update(n for n in SCHEMAS if n.startswith("operational_"))
 
+SCHEMAS["reuse_inspect"]=("Inspect bounded capability compression evidence.",{"trial":{"type":"string"}},["trial"])
+OP_ONLY.add("reuse_inspect")
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -196,6 +199,9 @@ def dispatch(k,role,name,a):
     if not isinstance(a,dict): raise ValueError("arguments must be object")
     _,props,required=SCHEMAS[name]
     if set(a)-set(props) or set(required)-set(a): raise ValueError("unexpected or missing arguments")
+    if name=="reuse_inspect":
+        from .reuse import Reuse
+        return Reuse(k).inspect(**a,actor=role)
     if name.startswith("operational_"):
         from .operational_intelligence import OperationalIntelligence,simulate_queue
         if name=="operational_simulate":return simulate_queue(**a)

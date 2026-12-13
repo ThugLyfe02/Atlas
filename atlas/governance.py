@@ -46,6 +46,10 @@ class Governance:
     def dispatch(self,token,name,args):
         principal,role=self.authenticate(token)
         if not isinstance(args,dict): raise ValueError("object required")
+        if name=="reuse_compress":
+            from .reuse import Reuse
+            if set(args)!={"asset","suite"}:raise ValueError("invalid reuse arguments")
+            return Reuse(self.k).compress(token,**args)
         if name in ("semantic_freeze","semantic_evaluate"):
             from .semantic import Semantic
             required={"cases","baseline","candidate"} if name=="semantic_freeze" else {"suite","baseline_outputs","candidate_outputs"}
