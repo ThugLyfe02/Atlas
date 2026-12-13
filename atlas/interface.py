@@ -130,6 +130,13 @@ SCHEMAS.update({
 })
 OP_ONLY.update(n for n in SCHEMAS if n.startswith("economy_"))
 
+SCHEMAS.update({
+ "institution_configure":("Configure bounded standing research admission.",{"enabled":{"type":"boolean"},"cap":{"type":"integer"}},["enabled","cap"]),
+ "institution_tick":("Generate deduplicated research from integrity-checked operational events.",{},[]),
+ "institution_snapshot":("Inspect institutional functions, proposals, economic states and assets.",{},[]),
+})
+OP_ONLY.update(n for n in SCHEMAS if n.startswith("institution_"))
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -142,6 +149,10 @@ def dispatch(k,role,name,a):
     if not isinstance(a,dict): raise ValueError("arguments must be object")
     _,props,required=SCHEMAS[name]
     if set(a)-set(props) or set(required)-set(a): raise ValueError("unexpected or missing arguments")
+    if name.startswith("institution_"):
+        from .institution import Institution
+        i=Institution(k)
+        return {"institution_configure":i.configure,"institution_tick":i.tick,"institution_snapshot":i.snapshot}[name](**a,actor=role)
     if name.startswith("economy_"):
         from .economy import Economy
         e=Economy(k)
