@@ -194,6 +194,9 @@ class Kernel:
             from .identity import Identities
             identities=Identities(self); identities.install(db)
             if principal is not None: identities.check(db,principal,backend,mission_scope)
+            from .workspace_budget import WorkspaceBudget
+            workspace_budget=WorkspaceBudget(self)
+            if not workspace_budget.available(db):return None
             for t in db.execute("SELECT t.* FROM task t JOIN mission m ON t.mission=m.id WHERE t.status='queued' AND t.backend=? ORDER BY m.created,t.id",(backend,)).fetchall():
                 t=self.task(db,t["mission"],t["id"])
                 if t["status"]!="queued": continue
@@ -225,6 +228,7 @@ class Kernel:
                         db.execute("UPDATE task SET status='blocked' WHERE mission=? AND id=?",(t["mission"],t["id"]))
                         self.event(db,"kernel","task.inference_budget_exhausted",{"mission":t["mission"],"task":t["id"]}); self._reconcile(db); continue
                 if budget: db.execute("UPDATE mission_budget SET used=used+1 WHERE mission=?",(t["mission"],))
+                workspace_budget.charge(db)
                 lease=secrets.token_urlsafe(32); attempt=t["attempt"]+1; expiry=self.clock()+seconds
                 db.execute("UPDATE task SET status='running',attempt=?,lease=?,expiry=? WHERE mission=? AND id=?",(attempt,digest(lease),expiry,t["mission"],t["id"]))
                 db.execute("DELETE FROM workload_lease WHERE mission=? AND task=?",(t["mission"],t["id"]))
