@@ -51,3 +51,22 @@ class GEPATests(unittest.TestCase):
         self.assertLessEqual(len(calls),2)
         self.assertLessEqual(count,280)
         self.assertNotIn("ITEM 19",str(calls))
+
+    def test_reservation_releases_write_lock_and_retires_failure(self):
+        from unittest.mock import patch
+        from atlas.campaign import Campaign
+        with tempfile.TemporaryDirectory() as d:
+            k=Kernel(d+"/db");f=Factory(k)
+            cases=[dict(id="c"+str(i),input="  ITEM "+str(i)+"  ",expected="item "+str(i),critical=False,split="train" if i<5 else "validation" if i<10 else "holdout") for i in range(20)]
+            s=f.freeze(cases,"operator")
+            def optimizer(rows,budget,proposer):
+                self.assertTrue(all(c["split"]!="holdout" for c in rows))
+                with k.tx() as db:
+                    db.execute("CREATE TABLE unrelated_write(id INTEGER)")
+                with self.assertRaises(Conflict):Campaign(k).run(s,["identity"],20,"operator")
+                raise RuntimeError("simulated optimizer crash")
+            with patch("atlas.gepa_runtime.optimize_local",side_effect=optimizer):
+                with self.assertRaises(RuntimeError):GEPAResearch(k).run(s,300,"operator")
+            with self.assertRaises(Conflict):GEPAResearch(k).run(s,300,"operator")
+            with k.tx() as db:
+                self.assertIn("failed",db.execute("SELECT report FROM experiment_holdout WHERE suite=?",(s,)).fetchone()[0])
