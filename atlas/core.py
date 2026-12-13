@@ -184,6 +184,8 @@ class Kernel:
                 if principal is None and identities.protected(db,t["mission"],backend): continue
                 spec=json.loads(t["spec"]);
                 if spec.get("local_inference",False)!=local_inference: continue
+                from .opa_runtime import claim_allowed
+                if not claim_allowed(spec,backend,t["attempt"]+1): continue
                 deps=[self.task(db,t["mission"],d) for d in spec["depends_on"]]
                 if any(d["status"]!="done" for d in deps): continue
                 budget=db.execute("SELECT cap,used FROM mission_budget WHERE mission=?",(t["mission"],)).fetchone()
