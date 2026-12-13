@@ -187,6 +187,9 @@ OP_ONLY.update(n for n in SCHEMAS if n.startswith("operational_"))
 SCHEMAS["reuse_inspect"]=("Inspect bounded capability compression evidence.",{"trial":{"type":"string"}},["trial"])
 OP_ONLY.add("reuse_inspect")
 
+SCHEMAS["succession_inspect"]=("Inspect evidence-qualified route succession metadata.",{"slot":{"type":"string"}},["slot"])
+OP_ONLY.add("succession_inspect")
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -199,6 +202,9 @@ def dispatch(k,role,name,a):
     if not isinstance(a,dict): raise ValueError("arguments must be object")
     _,props,required=SCHEMAS[name]
     if set(a)-set(props) or set(required)-set(a): raise ValueError("unexpected or missing arguments")
+    if name=="succession_inspect":
+        from .succession import Succession
+        return Succession(k).inspect(**a,actor=role)
     if name=="reuse_inspect":
         from .reuse import Reuse
         return Reuse(k).inspect(**a,actor=role)

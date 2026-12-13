@@ -46,6 +46,12 @@ class Governance:
     def dispatch(self,token,name,args):
         principal,role=self.authenticate(token)
         if not isinstance(args,dict): raise ValueError("object required")
+        if name in ("succession_propose","succession_select"):
+            from .succession import Succession
+            required={"slot","primary","fallback","asset","trial"} if name=="succession_propose" else {"plan","expected_generation"}
+            if set(args)!=required:raise ValueError("invalid succession arguments")
+            s=Succession(self.k)
+            return (s.propose if name=="succession_propose" else s.select)(token,**args)
         if name=="reuse_compress":
             from .reuse import Reuse
             if set(args)!={"asset","suite"}:raise ValueError("invalid reuse arguments")
