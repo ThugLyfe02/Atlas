@@ -327,6 +327,9 @@ OP_ONLY.update(("stress_capital_configure","stress_capital_designate"))
 SCHEMAS["capital_preservation_plan"]=("Prioritize unavailable intellectual assets by observed use and dependency impact.",{"limit":{"type":"integer"}},[])
 OP_ONLY.add("capital_preservation_plan")
 
+SCHEMAS["robust_portfolio"]=("Select minimum-cost alternatives under declared shared failure scenarios.",{"options":{"type":"array"},"scenarios":{"type":"array"},"budget":{"type":"integer"},"minimum":{"type":"integer"}},["options","scenarios","budget","minimum"])
+OP_ONLY.add("robust_portfolio")
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -339,6 +342,9 @@ def dispatch(k,role,name,a):
     if not isinstance(a,dict): raise ValueError("arguments must be object")
     _,props,required=SCHEMAS[name]
     if set(a)-set(props) or set(required)-set(a): raise ValueError("unexpected or missing arguments")
+    if name=="robust_portfolio":
+        from .robust_portfolio import select
+        return select(**a)
     if name in ("stress_capital_configure","stress_capital_designate"):
         from .stress_capital import StressCapital
         s=StressCapital(k)
