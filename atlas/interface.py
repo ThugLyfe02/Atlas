@@ -440,6 +440,9 @@ OP_ONLY.update(("research_prediction_freeze","research_prediction_score","resear
 SCHEMAS["package_transparency_consistency"]=("Prove append-only extension between exact package checkpoints.",{"old":{"type":"object"},"new":{"type":"object"}},["old","new"])
 OP_ONLY.add("package_transparency_consistency")
 
+SCHEMAS["qualification_containment_sweep"]=("Fence invalid pinned capabilities and downstream tasks in bounded mission batches.",{"limit":{"type":"integer"},"after":{"type":"string"}},[])
+OP_ONLY.add("qualification_containment_sweep")
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -466,6 +469,9 @@ def dispatch(k,role,name,a):
         from .pipeline_optimizer import PipelineOptimizer
         p=PipelineOptimizer(k)
         return (p.create if name=="pipeline_optimize" else p.differential)(actor=role,**a)
+    if name=="qualification_containment_sweep":
+        from .dependency_fence import sweep
+        return sweep(k,actor=role,**a)
     if name=="package_transparency_consistency":
         from .transparency_consistency import prove
         return prove(k,actor=role,**a)

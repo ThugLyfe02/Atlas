@@ -216,6 +216,8 @@ class Kernel:
                     if compiled.bound(db,t["mission"],t["id"]):
                         if principal is None:continue
                         compiled.guard(db,t)
+                    from .dependency_fence import guard_ancestors
+                    guard_ancestors(self,db,t)
                 except (Conflict,Missing,Forbidden): continue
                 if principal is not None and t["mission"]!=mission_scope: continue
                 if principal is None and identities.protected(db,t["mission"],backend): continue
@@ -259,6 +261,8 @@ class Kernel:
         QualificationLock(self).guard(db,mid)
         from .compiled_execution import CompiledExecution
         CompiledExecution(self).guard(db,t)
+        from .dependency_fence import guard_ancestors
+        guard_ancestors(self,db,t)
         if t["backend"]!=actor: raise Forbidden("backend identity mismatch")
         if not isinstance(lease,str) or t["status"]!="running" or t["expiry"]<=self.clock() or not secrets.compare_digest(t["lease"],digest(lease)): raise Conflict("lease expired, replaced or invalid")
         from .identity import Identities
@@ -325,6 +329,8 @@ class Kernel:
                 QualifiedExecution(self).verify_bound_result(db,t,result)
                 from .compiled_execution import CompiledExecution
                 CompiledExecution(self).verify(db,t,result)
+                from .dependency_fence import guard_ancestors
+                guard_ancestors(self,db,t)
                 from .execution_witness import ExecutionWitness
                 ExecutionWitness(self).guard(db,t,result_hash)
             status="done" if accept else "failed"
