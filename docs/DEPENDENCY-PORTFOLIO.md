@@ -1,0 +1,3 @@
+# Dependency intelligence and research capital allocation
+ATLAS now exposes read-only structural evidence blast radius across Cortex, Treasury and Compounding, retaining historical repair links separately. This adapts reverse-dependency invalidation patterns used by incremental build systems. It does not establish monetary losses or prove causality.
+The bounded portfolio optimizer uses exact 0/1 dynamic programming rather than greedy value/cost ranking. Confidence-weighted additive values and risk are operator-supplied estimates. Selection grants no spend authority. Correlated risks, prerequisite dependencies, real resource metering and independent prospective evaluation remain open.

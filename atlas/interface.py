@@ -212,6 +212,12 @@ SCHEMAS.update({
 })
 OP_ONLY.update(("research_event_claim","research_event_ack","research_event_status"))
 
+SCHEMAS.update({
+ "dependency_impact":("Inspect transitive evidence blast radius.",{"evidence":{"type":"string"}},["evidence"]),
+ "research_allocate":("Optimize bounded research portfolio using supplied estimates.",{"items":{"type":"array","items":{"type":"object"}},"budget":{"type":"integer"},"risk_cap":{"type":"integer"}},["items","budget","risk_cap"])
+})
+OP_ONLY.update(("dependency_impact","research_allocate"))
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -224,6 +230,12 @@ def dispatch(k,role,name,a):
     if not isinstance(a,dict): raise ValueError("arguments must be object")
     _,props,required=SCHEMAS[name]
     if set(a)-set(props) or set(required)-set(a): raise ValueError("unexpected or missing arguments")
+    if name=="dependency_impact":
+        from .dependency_intelligence import impact
+        return impact(k,actor=role,**a)
+    if name=="research_allocate":
+        from .research_portfolio import allocate
+        return allocate(**a)
     if name.startswith("research_event_"):
         from .research_outbox import ResearchOutbox
         o=ResearchOutbox(k)
