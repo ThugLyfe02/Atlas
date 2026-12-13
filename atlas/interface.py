@@ -437,6 +437,9 @@ SCHEMAS.update({
 })
 OP_ONLY.update(("research_prediction_freeze","research_prediction_score","research_prediction_report"))
 
+SCHEMAS["package_transparency_consistency"]=("Prove append-only extension between exact package checkpoints.",{"old":{"type":"object"},"new":{"type":"object"}},["old","new"])
+OP_ONLY.add("package_transparency_consistency")
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -463,6 +466,9 @@ def dispatch(k,role,name,a):
         from .pipeline_optimizer import PipelineOptimizer
         p=PipelineOptimizer(k)
         return (p.create if name=="pipeline_optimize" else p.differential)(actor=role,**a)
+    if name=="package_transparency_consistency":
+        from .transparency_consistency import prove
+        return prove(k,actor=role,**a)
     if name in ("package_transparency_checkpoint","package_transparency_prove"):
         from .package_transparency import PackageTransparency
         t=PackageTransparency(k)
