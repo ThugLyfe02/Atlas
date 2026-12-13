@@ -147,6 +147,9 @@ class MethodologyAllocation:
         if suite not in b["selected"]:raise Conflict("suite not allocated")
         o=next((o for o in b["options"] if o["suite"]==suite),None)
         if not o or o["binding"]!=binding or o["budget"]!=budget:raise Conflict("allocation binding stale")
+        if b.get("trial"):
+            from .allocation_trial import AllocationTrial
+            AllocationTrial(self.k).guard(db,b["trial"],plan,suite)
     def observe(self,plan,actor):
         if actor!="operator":raise Forbidden("operator only")
         with self.k.tx() as db:

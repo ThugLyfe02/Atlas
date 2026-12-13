@@ -22,6 +22,12 @@ class Novelty:
     def check(self,db,suite,cases,plan=None):
         self.install(db)
         inputs={digest(c["input"]) for c in cases}
+        if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='allocation_trial_input'").fetchone():
+            for key in inputs:
+                row=db.execute("SELECT suite FROM allocation_trial_input WHERE id=?",(key,)).fetchone()
+                if row and row["suite"]!=suite:raise Conflict("allocation trial input overlap")
+            row=db.execute("SELECT selected FROM allocation_trial_suite WHERE suite=?",(suite,)).fetchone()
+            if row and not row["selected"]:raise Conflict("unselected allocation trial opportunity")
         # Always protect preregistered cohorts, even before optional novelty policy activation.
         if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='methodology_plan_suite'").fetchone():
             pending=db.execute("SELECT suite,plan FROM methodology_plan_suite ORDER BY suite LIMIT 10001").fetchall()

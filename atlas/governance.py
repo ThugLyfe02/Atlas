@@ -76,6 +76,12 @@ class Governance:
             if set(args)!=required:raise ValueError("invalid package arguments")
             p=IntelligencePackages(self.k)
             return (p.publish if name=="package_publish" else p.revoke)(token,**args)
+        if name in ("allocation_trial_freeze","allocation_trial_score"):
+            from .allocation_trial import AllocationTrial
+            required={"pairs","budget_each","risk_each","predictor_slot","horizon"} if name=="allocation_trial_freeze" else {"trial"}
+            if set(args)!=required:raise ValueError("invalid allocation trial arguments")
+            t=AllocationTrial(self.k)
+            return (t.freeze if name=="allocation_trial_freeze" else t.score)(token,**args)
         if name in ("predictor_window_freeze","predictor_qualify","predictor_release","predictor_select","predictor_revoke"):
             from .predictor_qualification import PredictorQualification
             fields={"predictor_window_freeze":{"horizon","window_seconds","max_age"},"predictor_qualify":{"window"},"predictor_release":{"qualification","evidence"},"predictor_select":{"slot","release","expected_generation"},"predictor_revoke":{"release"}}
