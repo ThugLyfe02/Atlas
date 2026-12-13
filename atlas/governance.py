@@ -94,6 +94,10 @@ class Governance:
             if set(args)!=required:raise ValueError("invalid methodology arguments")
             m=MethodologyRegistry(self.k)
             return {"methodology_freeze":m.freeze,"methodology_evaluate":m.evaluate,"methodology_qualify":m.qualify,"methodology_release":m.release}[name](token,**args)
+        if name=="compiled_build_audit":
+            from .compiled_build_audit import CompiledBuildAudit
+            if set(args)!={"receipt"}:raise ValueError("invalid build audit arguments")
+            return CompiledBuildAudit(self.k).audit(token,**args)
         if name=="capability_qualify":
             from .capability_compiler import CapabilityCompiler
             if set(args)!={"plan","suite","min_correct_bps"}:raise ValueError("invalid compiler arguments")
