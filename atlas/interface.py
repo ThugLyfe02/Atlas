@@ -449,6 +449,13 @@ OP_ONLY.add("pipeline_adaptive_execute")
 SCHEMAS["predictor_selection_status"]=("Inspect governed predictor eligibility and recent prospective surveillance.",{"slot":{"type":"string"}},["slot"])
 OP_ONLY.add("predictor_selection_status")
 
+SCHEMAS.update({
+ "dependency_schedule_configure":("Configure generation-fenced qualification containment surveillance.",{"enabled":{"type":"boolean"},"interval_seconds":{"type":"integer"},"expected_generation":{"type":"integer"}},["enabled","interval_seconds","expected_generation"]),
+ "dependency_schedule_tick":("Run one due bounded containment page.",{"limit":{"type":"integer"}},[]),
+ "dependency_schedule_status":("Inspect persisted dependency surveillance state.",{},[])
+})
+OP_ONLY.update(("dependency_schedule_configure","dependency_schedule_tick","dependency_schedule_status"))
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -478,6 +485,10 @@ def dispatch(k,role,name,a):
         from .pipeline_optimizer import PipelineOptimizer
         p=PipelineOptimizer(k)
         return (p.create if name=="pipeline_optimize" else p.differential)(actor=role,**a)
+    if name in ("dependency_schedule_configure","dependency_schedule_tick","dependency_schedule_status"):
+        from .dependency_surveillance import DependencySurveillance
+        s=DependencySurveillance(k)
+        return {"dependency_schedule_configure":s.configure,"dependency_schedule_tick":s.tick,"dependency_schedule_status":s.status}[name](actor=role,**a)
     if name=="qualification_containment_sweep":
         from .dependency_fence import sweep
         return sweep(k,actor=role,**a)
