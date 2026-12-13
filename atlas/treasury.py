@@ -131,6 +131,9 @@ class Treasury:
         if reservation is None and pending:raise Conflict("nomination already reserved")
         if reservation is not None and (not pending or pending[0]!=suite):raise Conflict("nomination reservation lost")
         if db.execute("SELECT 1 FROM treasury_reproduction WHERE nomination=?",(nomination,)).fetchone(): raise Conflict("nomination already evaluated")
+        if reservation is None:
+            from .novelty import Novelty
+            Novelty(self.k).check(db,suite,new)
         hold=[c for c in new if c["split"]=="holdout"]
         return n,hold,conservation
     def _evaluate_reproduction(self,principal,nomination,suite,n,hold,conservation,isolated):

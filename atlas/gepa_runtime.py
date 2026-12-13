@@ -9,7 +9,7 @@ from .campaign import Campaign
 from .experiments import transform
 from .compounding import paired_gain
 
-def optimize_local(cases,budget,model_proposer=None,baseline=None,regressions=None):
+def optimize_local(cases,budget,model_proposer=None,baseline=None,regressions=None,adaptive=False):
     baseline=["identity"] if baseline is None else baseline
     regressions=[] if regressions is None else regressions
     from gepa import optimize
@@ -32,12 +32,26 @@ def optimize_local(cases,budget,model_proposer=None,baseline=None,regressions=No
     adapter=Adapter()
     def propose(candidate,reflective_dataset,components_to_update,**kwargs):
         return {"program":canonical(["strip","lower"])}
+    if adaptive:
+        from .adaptive_proposer import AdaptiveProposer
+        if model_proposer is not None:raise ValueError("choose one proposer")
+        adaptive_proposer=AdaptiveProposer()
+        def propose(candidate,reflective_dataset,components_to_update,**kwargs):
+            rows=reflective_dataset.get("program",[])
+            # At most 36 one-edit programs for a length-three DSL.
+            # Reserve room for downstream GEPA metric calls before proposing.
+            if adapter.calls+36*len(rows)+2*(max(len(train),len(val))+len(regressions))>budget:return candidate.copy()
+            before=adaptive_proposer.evaluations
+            result=adaptive_proposer(candidate,reflective_dataset,components_to_update,**kwargs)
+            adapter.calls+=adaptive_proposer.evaluations-before
+            return result
     result=optimize(seed_candidate={"program":canonical(baseline)},trainset=train,valset=val,adapter=adapter,custom_candidate_proposer=model_proposer or propose,max_metric_calls=budget-2*max(len(train),len(val)),reflection_minibatch_size=2,seed=0,display_progress_bar=False)
     return json.loads(result.best_candidate["program"]),adapter.calls
 
 class GEPAResearch:
     def __init__(self,k):self.k=k
-    def run(self,suite,budget,actor,model_backed=False,parent=None):
+    def run(self,suite,budget,actor,model_backed=False,parent=None,adaptive=False):
+        if type(adaptive) is not bool or (adaptive and model_backed):raise ValueError("choose one proposal mode")
         if actor!="operator":raise Forbidden("operator only")
         if type(model_backed) is not bool:raise ValueError("model_backed flag")
         proposer=None
@@ -74,7 +88,13 @@ class GEPAResearch:
             self.k.event(db,actor,"gepa.reserved",{"suite":suite,"reservation":reservation["reservation"]})
         try:
             visible=[c for c in cases if c["split"]!="holdout"]
-            if parent is None:
+            if adaptive and parent is None:
+                candidate,calls=optimize_local(visible,budget-2*len(hold),adaptive=True)
+            elif adaptive:
+                candidate,calls=optimize_local(visible,budget-2*len(hold)-len(regression_cases),baseline=baseline,regressions=list(regression_cases.values()),adaptive=True)
+                calls+=len(regression_cases)
+                if not all(transform(c["input"],candidate)==c["expected"] for c in regression_cases.values()):raise Conflict("candidate violates inherited regression")
+            elif parent is None:
                 candidate,calls=optimize_local(visible,budget-2*len(hold),proposer)
             else:
                 candidate,calls=optimize_local(visible,budget-2*len(hold)-len(regression_cases),proposer,baseline,list(regression_cases.values()))
@@ -84,6 +104,7 @@ class GEPAResearch:
             if type(calls) is not int or not 0<=calls<=budget-2*len(hold):raise Conflict("metric budget violated")
             rows=[dict(id=c["id"],baseline=transform(c["input"],baseline)==c["expected"],candidate=transform(c["input"],candidate)==c["expected"],baseline_cost=len(baseline),candidate_cost=len(candidate),critical=c["critical"]) for c in hold]
             body={"suite":suite,"baseline":baseline,"candidate":candidate,"metric_calls":calls+2*len(hold),"budget":budget,"report":paired_gain(rows),"scope":"real GEPA engine with deterministic proposal callback and local transforms","deployment_authorized":False}
+            if adaptive:body.update(methodology="visible-trace-one-edit-v1",scope="GEPA bounded adaptive local search including proposal evaluation calls")
             if proposer:
                 body.update(scope="GEPA local DSL with loopback model proposals",model=proposer.model,proposal_calls=proposer.calls,valid_proposals=proposer.valid,requested_output_token_cap=proposer.limit*64)
             if parent is not None:body.update(parent=parent,regression_corpus=fingerprint,regression_count=len(regression_cases))

@@ -264,3 +264,7 @@ Local Campaign and GEPA settlements now atomically index both successful and neg
 ## Strict research novelty admission
 
 `novelty_enable` enables an irreversible workspace policy for Campaign and GEPA. Previously reserved holdout inputs cannot enter any new split; new holdout inputs cannot have appeared in any split of an earlier consumed or reserved suite. The check occurs before optimization or budget reservation, including renamed cohorts. It uses exact input hashes, not labels or outcomes, and does not export historical holdouts to the proposer. Historical inventory is bounded; this is not semantic or external contamination detection. Other engines retain their existing cohort policies.
+
+## Adaptive GEPA methodology
+
+`gepa_run` optionally accepts `adaptive: true` (mutually exclusive with model-backed proposals). The reflective proposer explores a bounded, deterministic one-edit neighborhood of the current DSL program using visible GEPA traces, avoids previously proposed programs, and charges proposal-side transform evaluations against the same local evaluation budget. This is an experimental local search method, not measured superiority or model-backed optimization. Strict novelty admission also applies to Treasury reproduction and matched search comparisons when enabled. Existing default GEPA behavior remains available.
