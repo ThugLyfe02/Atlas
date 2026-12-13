@@ -247,6 +247,9 @@ OP_ONLY.add("research_returns")
 SCHEMAS["flywheel_sweep"]=("Revalidate research selections and enqueue durable requalification notices.",{"limit":{"type":"integer"},"after":{"type":"string"}},[])
 OP_ONLY.add("flywheel_sweep")
 
+SCHEMAS["information_value"]=("Rank proposed binary experiments by expected information gain per cost.",{"prior":{"type":"object"},"experiments":{"type":"array"}},["prior","experiments"])
+OP_ONLY.add("information_value")
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -259,6 +262,9 @@ def dispatch(k,role,name,a):
     if not isinstance(a,dict): raise ValueError("arguments must be object")
     _,props,required=SCHEMAS[name]
     if set(a)-set(props) or set(required)-set(a): raise ValueError("unexpected or missing arguments")
+    if name=="information_value":
+        from .information_value import evaluate
+        return evaluate(**a)
     if name=="flywheel_sweep":
         from .flywheel import Flywheel
         return Flywheel(k).sweep(actor=role,**a)
