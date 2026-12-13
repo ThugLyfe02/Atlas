@@ -35,3 +35,19 @@ class GEPATests(unittest.TestCase):
             evidence=Cortex(k).add("fixture","fixture",[],600,"operator")["id"]
             asset=t.release(r,reproduction["id"],[evidence])
             self.assertEqual(t.recall(asset,"operator")["program"],result["candidate"])
+
+    def test_model_proposal_path(self):
+        from atlas.gepa_runtime import optimize_local
+        from atlas.model_proposer import ModelProposer
+        calls=[]
+        def transport(url,body,**kw):
+            calls.append(body)
+            return {"choices":[{"message":{"content":"[\"strip\",\"lower\"]"}}]}
+        p=ModelProposer("http://127.0.0.1:1234/v1","fixture",2,transport)
+        cases=[dict(id="c"+str(i),input="  ITEM "+str(i)+"  ",expected="item "+str(i),critical=False,split="train" if i<5 else "validation" if i<10 else "holdout") for i in range(20)]
+        candidate,count=optimize_local(cases,280,p)
+        self.assertEqual(candidate,["strip","lower"])
+        self.assertGreater(len(calls),0)
+        self.assertLessEqual(len(calls),2)
+        self.assertLessEqual(count,280)
+        self.assertNotIn("ITEM 19",str(calls))

@@ -200,3 +200,7 @@ Evaluator-only `mutation_audit` executes deterministic deletion, substitution, i
 ## Mutation-to-regression feedback
 
 `regression_propose` uses a fixed synthetic probe corpus and greedy set cover to find compact behavioral distinctions for surviving program mutations. The reference program supplies proposed outputs, not independent ground truth. A separate release credential must explicitly approve selected probes with valid evidence via `regression_approve`. Approved probes extend historical conservation constraints; stale approval evidence blocks their use and previous mutation audits become stale when their corpus changes. These probes are never counted as independent holdout observations.
+
+## Optional model-proposed GEPA search
+
+Set trusted host environment variables `ATLAS_RESEARCH_MODEL_BASE` (explicit IPv4 loopback OpenAI-compatible HTTP base) and `ATLAS_RESEARCH_MODEL`, then invoke operator `gepa_run` with `model_backed: true`. GEPA sends training/validation traces only to the configured endpoint, accepts only the existing allowlisted DSL, and caps proposal attempts and requested output tokens. No tools, arbitrary code or deployment authority. The runtime test uses a deterministic transport fixture; live model quality and provider billing remain unverified. The local SQLite research transaction remains held during bounded proposal calls; use only a dedicated research workspace.

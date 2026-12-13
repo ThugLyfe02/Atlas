@@ -154,7 +154,7 @@ SCHEMAS["treasury_export"]=("Export redacted qualified local program receipt.",{
 SCHEMAS["research_compare"]=("Compare two bounded search methods under matched evaluation-call budgets.",{"suite":{"type":"string"},"cap":{"type":"integer"}},["suite","cap"])
 OP_ONLY.update({"treasury_export","research_compare"})
 
-SCHEMAS["gepa_run"]=("Run optional GEPA local research under a bounded metric-call budget.",{"suite":{"type":"string"},"budget":{"type":"integer"}},["suite","budget"])
+SCHEMAS["gepa_run"]=("Run optional GEPA local research under a bounded metric-call budget.",{"suite":{"type":"string"},"budget":{"type":"integer"},"model_backed":{"type":"boolean"}},["suite","budget"])
 OP_ONLY.add("gepa_run")
 
 SCHEMAS.update({
