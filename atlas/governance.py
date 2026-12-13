@@ -46,6 +46,10 @@ class Governance:
     def dispatch(self,token,name,args):
         principal,role=self.authenticate(token)
         if not isinstance(args,dict): raise ValueError("object required")
+        if name=="meta_ablate":
+            from .meta_science import MetaScience
+            if set(args)!={"asset","suite"}: raise ValueError("invalid ablation arguments")
+            return MetaScience(self.k).ablate(token,**args)
         if name=="frontier_evaluate":
             from .frontier import Frontier
             if set(args)!={"asset","suite"}: raise ValueError("invalid frontier arguments")
