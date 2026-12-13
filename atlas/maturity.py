@@ -9,6 +9,7 @@ GATES={
  "provider_succession":("succession.proposed","succession.selected"),
  "causal_research":("causal.proposed","causal.observed"),
  "semantic_assurance":("semantic.frozen","semantic.evaluated"),
+ "shadow_qualification":("shadow.frozen","shadow.executed","shadow.reviewed"),
 }
 def maturity(k,actor):
     if actor!="operator":raise Forbidden("operator only")
