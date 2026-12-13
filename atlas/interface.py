@@ -300,6 +300,12 @@ SCHEMAS.update({
 })
 OP_ONLY.update(("circuit_trip","circuit_status"))
 
+SCHEMAS.update({
+ "incident_research_tick":("Project verified incidents into durable research triage.",{"limit":{"type":"integer"}},["limit"]),
+ "incident_research_inventory":("Inspect incident research classes.",{},[])
+})
+OP_ONLY.update(("incident_research_tick","incident_research_inventory"))
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -312,6 +318,10 @@ def dispatch(k,role,name,a):
     if not isinstance(a,dict): raise ValueError("arguments must be object")
     _,props,required=SCHEMAS[name]
     if set(a)-set(props) or set(required)-set(a): raise ValueError("unexpected or missing arguments")
+    if name in ("incident_research_tick","incident_research_inventory"):
+        from .incident_research import IncidentResearch
+        x=IncidentResearch(k)
+        return (x.tick if name=="incident_research_tick" else x.inventory)(actor=role,**a)
     if name in ("circuit_trip","circuit_status"):
         from .circuit_breaker import CircuitBreaker
         c=CircuitBreaker(k)

@@ -35,6 +35,12 @@ class ResearchConsumer:
                 scope="Treasury failed; holdout retired" if kind=="treasury.failed" else "GEPA failed; holdout retired"
                 if not item or json.loads(item[0]).get("scope")!=scope:raise Conflict("failure receipt absent")
                 action="review_failed_research"
+            elif kind=="incident.research_required":
+                from .incident_research import IncidentResearch
+                IncidentResearch(self.k).install(db)
+                item=db.execute("SELECT body FROM incident_research WHERE id=?",(ref,)).fetchone()
+                if not item or digest(json.loads(item[0]))!=ref:raise Conflict("incident class integrity")
+                action="design_controlled_incident_experiment"
             elif kind in ("flywheel.selected","flywheel.requalification_required"):
                 from .flywheel import Flywheel
                 f=Flywheel(self.k);f.install(db);f.load(db,ref)

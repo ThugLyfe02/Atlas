@@ -1,0 +1,2 @@
+# Incident research projection
+Verified journal events become redacted failure classes and immutable source occurrences. The cursor, occurrence and outbox insertion commit atomically. Exact classes produce one triage event; repeated failures increase occurrence counts. The existing consumer recognizes the event and emits a controlled-experiment design recommendation, not automatic experimental execution or authority. Cursor integrity checks anchor the next page; a full journal audit or external anchor is still needed to detect historical rewrites before that cursor.
