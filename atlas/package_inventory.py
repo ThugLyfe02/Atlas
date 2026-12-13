@@ -49,27 +49,29 @@ def inventory(k,lock,actor):
 
 def impact(k,package,actor):
     if actor!="operator":raise Forbidden("operator only")
-    with k.tx() as db:
-        p=IntelligencePackages(k);p.install(db);p.load(db,package)
-        CapabilityCompiler(k).install(db);CompiledExecution(k).install(db)
-        locks=set();plans=set();qualifications=set();tasks=[]
-        for row in checked_rows(db,"intelligence_package_lock"):
-            b=lock_body(db,row["id"])
-            if any(x["id"]==package for x in b["packages"]):locks.add(row["id"])
-        for row in checked_rows(db,"compiled_plan"):
-            b=json.loads(row["body"])
-            if digest(b)!=row["id"]:raise Conflict("plan integrity")
-            if b.get("package_lock") in locks:plans.add(row["id"])
-        for row in checked_rows(db,"compiled_qualification"):
-            b=json.loads(row["body"])
-            if digest(b)!=row["id"] or b["plan"]!=row["plan"] or b["suite"]!=row["suite"]:raise Conflict("qualification integrity")
-            if b["plan"] in plans:qualifications.add(row["id"])
-        for row in checked_rows(db,"compiled_task"):
-            b=json.loads(row["body"])
-            if digest(b)!=row["hash"] or (b["mission"],b["task"])!=(row["mission"],row["task"]):raise Conflict("task binding integrity")
-            if b["qualification"] in qualifications:
-                t=k.task(db,row["mission"],row["task"])
-                if b["spec_hash"]!=t["hash"] or b["plan"] not in plans:raise Conflict("task dependency integrity")
-                tasks.append({"mission":row["mission"],"task":row["task"],"status":t["status"]})
-        body={"package":package,"locks":sorted(locks),"plans":sorted(plans),"qualifications":sorted(qualifications),"tasks":sorted(tasks,key=lambda t:(t["mission"],t["task"])),"scope":"exact historical package references; no state mutation or remote cancellation","authority":"none"}
-        return {"id":digest(body),**body}
+    with k.tx() as db:return impact_in_tx(k,db,package)
+
+def impact_in_tx(k,db,package):
+    p=IntelligencePackages(k);p.install(db);p.load(db,package)
+    CapabilityCompiler(k).install(db);CompiledExecution(k).install(db)
+    locks=set();plans=set();qualifications=set();tasks=[]
+    for row in checked_rows(db,"intelligence_package_lock"):
+        b=lock_body(db,row["id"])
+        if any(x["id"]==package for x in b["packages"]):locks.add(row["id"])
+    for row in checked_rows(db,"compiled_plan"):
+        b=json.loads(row["body"])
+        if digest(b)!=row["id"]:raise Conflict("plan integrity")
+        if b.get("package_lock") in locks:plans.add(row["id"])
+    for row in checked_rows(db,"compiled_qualification"):
+        b=json.loads(row["body"])
+        if digest(b)!=row["id"] or b["plan"]!=row["plan"] or b["suite"]!=row["suite"]:raise Conflict("qualification integrity")
+        if b["plan"] in plans:qualifications.add(row["id"])
+    for row in checked_rows(db,"compiled_task"):
+        b=json.loads(row["body"])
+        if digest(b)!=row["hash"] or (b["mission"],b["task"])!=(row["mission"],row["task"]):raise Conflict("task binding integrity")
+        if b["qualification"] in qualifications:
+            t=k.task(db,row["mission"],row["task"])
+            if b["spec_hash"]!=t["hash"] or b["plan"] not in plans:raise Conflict("task dependency integrity")
+            tasks.append({"mission":row["mission"],"task":row["task"],"status":t["status"]})
+    body={"package":package,"locks":sorted(locks),"plans":sorted(plans),"qualifications":sorted(qualifications),"tasks":sorted(tasks,key=lambda t:(t["mission"],t["task"])),"scope":"exact historical package references; no state mutation or remote cancellation","authority":"none"}
+    return {"id":digest(body),**body}

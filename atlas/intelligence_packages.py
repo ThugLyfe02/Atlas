@@ -75,7 +75,8 @@ class IntelligencePackages:
             g._guard(token,p,role)(db);self.load(db,package)
             if db.execute("INSERT OR IGNORE INTO intelligence_package_revoked VALUES (?)",(package,)).rowcount:
                 self.k.event(db,p,"package.revoked",{"id":package})
-            return {"revoked":True}
+            from .package_containment import contain
+            return {"revoked":True,**contain(self.k,db,package,p)}
     def resolve(self,roots,actor,previous_lock=None):
         if actor!="operator":raise Forbidden("operator only")
         if not isinstance(roots,list) or not 1<=len(roots)<=4:raise ValueError("root bound")
