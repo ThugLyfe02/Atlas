@@ -309,6 +309,12 @@ OP_ONLY.update(("incident_research_tick","incident_research_inventory"))
 SCHEMAS["witness_enable"]=("Require separate evaluator attestation before accepting strict effect results.",{"mission":{"type":"string"}},["mission"])
 OP_ONLY.add("witness_enable")
 
+SCHEMAS.update({
+ "solvency_configure":("Pin functional coverage contract for qualified local alternatives.",{"slot":{"type":"string"},"assets":{"type":"array"},"cases":{"type":"array"},"minimum":{"type":"integer"},"expected_generation":{"type":"integer"}},["slot","assets","cases","minimum","expected_generation"]),
+ "solvency_inspect":("Inspect coverage and hypothetical evidence withdrawal.",{"slot":{"type":"string"},"withdraw":{"type":"array"}},["slot"])
+})
+OP_ONLY.update(("solvency_configure","solvency_inspect"))
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -321,6 +327,10 @@ def dispatch(k,role,name,a):
     if not isinstance(a,dict): raise ValueError("arguments must be object")
     _,props,required=SCHEMAS[name]
     if set(a)-set(props) or set(required)-set(a): raise ValueError("unexpected or missing arguments")
+    if name in ("solvency_configure","solvency_inspect"):
+        from .intelligence_solvency import IntelligenceSolvency
+        s=IntelligenceSolvency(k)
+        return (s.configure if name=="solvency_configure" else s.inspect)(actor=role,**a)
     if name=="witness_enable":
         from .execution_witness import ExecutionWitness
         return ExecutionWitness(k).enable(**a,actor=role)
