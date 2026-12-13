@@ -24,15 +24,24 @@ class ResearchRecovery:
             row=db.execute("SELECT report FROM experiment_holdout WHERE suite=?",(suite,)).fetchone()
             if not row:raise Missing("holdout absent")
             receipt=json.loads(row[0])
-            if receipt.get("scope")!="GEPA reserved holdout" or receipt.get("reservation")!=reservation:raise Conflict("reservation not current")
+            scope=receipt.get("scope")
+            if scope not in ("GEPA reserved holdout","Treasury reserved holdout") or receipt.get("reservation")!=reservation:raise Conflict("reservation not current")
+            treasury=scope=="Treasury reserved holdout"
+            if treasury:
+                pending=db.execute("SELECT suite FROM treasury_pending WHERE nomination=?",(receipt["nomination"],)).fetchone()
+                if not pending or pending[0]!=suite:raise Conflict("nomination reservation mismatch")
             c=Cortex(self.k);c.install(db)
             if not all(c.check(db,x,self.k.clock())["usable"] for x in evidence):raise Conflict("termination evidence unavailable")
             # The reviewer attests that the old worker has stopped. We cannot prove process death here.
             body={"suite":suite,"reservation":reservation,"reviewer":p,"evidence":sorted(set(evidence)),"charge":"full reserved budget retained","termination":"security reviewer attested","authority":"none"}
+            if treasury:body.update(charge="not metered by GEPA admission",nomination=receipt["nomination"])
             h=digest(body)
-            ResearchAdmission(self.k).fail(db,reservation)
-            db.execute("UPDATE experiment_holdout SET report=? WHERE suite=?",(canonical({**receipt,"scope":"GEPA failed; holdout retired","retirement":h}),suite))
+            if treasury:
+                db.execute("DELETE FROM treasury_pending WHERE nomination=? AND suite=?",(receipt["nomination"],suite))
+            else:ResearchAdmission(self.k).fail(db,reservation)
+            failed_scope="Treasury failed; holdout retired" if treasury else "GEPA failed; holdout retired"
+            db.execute("UPDATE experiment_holdout SET report=? WHERE suite=?",(canonical({**receipt,"scope":failed_scope,"retirement":h}),suite))
             db.execute("INSERT INTO research_retirement VALUES (?,?,?)",(suite,canonical(body),h))
-            ResearchOutbox(self.k).emit(db,"gepa.failed",suite)
+            ResearchOutbox(self.k).emit(db,"treasury.failed" if treasury else "gepa.failed",suite)
             self.k.event(db,p,"research.retired",{"suite":suite,"receipt":h})
             return {"id":h,**body,"replayed":False}

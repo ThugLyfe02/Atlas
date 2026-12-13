@@ -30,9 +30,10 @@ class ResearchConsumer:
                 campaign=json.loads(item[0])
                 if digest(campaign)!=ref:raise Conflict("campaign integrity")
                 action="consider_nomination" if campaign["report"]["superiority_signal"] else "review_negative_result"
-            elif kind=="gepa.failed":
+            elif kind in ("gepa.failed","treasury.failed"):
                 item=db.execute("SELECT report FROM experiment_holdout WHERE suite=?",(ref,)).fetchone()
-                if not item or json.loads(item[0]).get("scope")!="GEPA failed; holdout retired":raise Conflict("failure receipt absent")
+                scope="Treasury failed; holdout retired" if kind=="treasury.failed" else "GEPA failed; holdout retired"
+                if not item or json.loads(item[0]).get("scope")!=scope:raise Conflict("failure receipt absent")
                 action="review_failed_research"
             elif kind in ("flywheel.selected","flywheel.requalification_required"):
                 from .flywheel import Flywheel

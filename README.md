@@ -228,3 +228,7 @@ Evaluator operation `treasury_reproduce` optionally accepts `isolated: true`. Th
 ## Concurrent kernel qualification
 
 The 1,000-workflow campaign exposed SQLite writer starvation. Kernel transactions now use a shared per-database in-process writer lock, a bounded cross-process busy timeout, WAL without repeated mode changes, atomic schema installation, and status/expiry indexes. Reconciliation skips tasks with no evidence or dependency edges for those specific scans. The qualification workflow runs on pushes as well as PRs and emits failure JSON rather than an empty artifact on exceptions. This remains a single-host SQLite architecture, not a distributed throughput guarantee.
+
+### Interrupted isolated evaluation recovery
+
+The existing security-reviewed `research_retire` operation supports Treasury reservations as well as GEPA. It verifies the nomination reservation, permanently retires the exposed cohort, fences late settlement, and emits a durable Treasury failure notice that the research consumer recognizes. A new cohort may qualify the nomination; the retired cohort cannot be used again. The reviewer must attest that execution has stopped; same-host process death is not automatically proven.

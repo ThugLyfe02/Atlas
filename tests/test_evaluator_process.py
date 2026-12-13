@@ -60,3 +60,27 @@ class EvaluatorProcessTests(unittest.TestCase):
             return run(programs,cases)
         with patch("atlas.evaluator_process.run",side_effect=check):
             self.assertTrue(self.t.reproduce(self.e,n,suite,isolated=True)["report"]["superiority_signal"])
+
+    def test_interrupted_evaluation_retirement(self):
+        from unittest.mock import patch
+        from atlas.research_recovery import ResearchRecovery
+        from atlas.research_runner import ResearchRunner
+        from atlas.evaluator_process import run
+        import json
+        c=Campaign(self.k).run(self.suite(300),["identity"],50,"operator")
+        n=self.t.nominate(self.p,c["id"]);suite=self.suite(400)
+        security=Governance(self.k).issue("security","security",600,"operator")
+        ev=Cortex(self.k).add("termination attestation","fixture",[],600,"operator")["id"]
+        # Simulate a supervisor fencing a stopped evaluation before its stale result arrives.
+        def stale_result(programs,cases):
+            with self.k.tx() as db:
+                reserved=json.loads(db.execute("SELECT report FROM experiment_holdout WHERE suite=?",(suite,)).fetchone()[0])
+            rec=ResearchRecovery(self.k)
+            with self.assertRaises(Forbidden):rec.retire(self.e,suite,reserved["reservation"],[ev])
+            rec.retire(security,suite,reserved["reservation"],[ev])
+            return run(programs,cases)
+        with patch("atlas.evaluator_process.run",side_effect=stale_result):
+            with self.assertRaises(Conflict):self.t.reproduce(self.e,n,suite,isolated=True)
+        with self.assertRaises(Conflict):self.t.reproduce(self.e,n,suite,isolated=True)
+        self.assertTrue(self.t.reproduce(self.e,n,self.suite(500),isolated=True)["report"]["superiority_signal"])
+        self.assertEqual(ResearchRunner(self.k).tick(10,"operator")["results"][0]["status"],"triaged")
