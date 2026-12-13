@@ -41,6 +41,36 @@ class Antibody:
                     self.k.event(db,p,"antibody.extracted",{"id":key,"trial":trial})
                 out.append(key)
             return {"cases":out,"count":len(out)}
+    def historical(self,db,asset):
+        historical=[]
+        for row in db.execute("SELECT id,body FROM antibody_case WHERE asset=? ORDER BY id LIMIT 501",(asset,)):
+            b=json.loads(row["body"])
+            if digest(b)!=row["id"] or b["asset"]!=asset:raise Conflict("regression integrity")
+            historical.append((row["id"],b))
+        if not historical or len(historical)>500:raise Conflict("bounded regression corpus required")
+        return historical
+    def exclude(self,db,asset,suite,historical):
+        t=Treasury(self.k);f=Factory(self.k);f.install(db)
+        inputs={digest(c["input"]) for c in f.load(db,"factory_suite",suite)["cases"]}
+        prior={b["suite"] for _,b in historical}
+        seen=set();stack=[asset]
+        from .cohort import linked_suites
+        while stack:
+            aid=stack.pop()
+            if aid in seen:continue
+            if len(seen)>=1000:raise Conflict("historical lineage bound")
+            seen.add(aid)
+            b=t.load(db,"treasury_release",aid);r=t.load(db,"treasury_reproduction",b["reproduction"]);n=t.load(db,"treasury_nomination",r["nomination"])
+            prior.update((r["suite"],n["source_suite"]))
+            stack.extend(b.get("parents",[]))
+            if n.get("repaired_from"):stack.append(n["repaired_from"])
+            for table in ("frontier_trial","meta_ablation","reuse_trial"):
+                if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",(table,)).fetchone():
+                    prior.update(x[0] for x in db.execute("SELECT suite FROM "+table+" WHERE asset=?",(aid,)))
+            prior.update(linked_suites(db,aid))
+            prior.update(x[0] for x in db.execute("SELECT suite FROM antibody_repair WHERE json_extract(body,'$.asset')=?",(aid,)))
+        for sid in prior:
+            if inputs & {digest(c["input"]) for c in f.load(db,"factory_suite",sid)["cases"]}:raise Conflict("historical cohort overlap")
     def repair(self,token,asset,suite,cap):
         g=Governance(self.k);p,role=g.authenticate(token)
         if role!="evaluator":raise Forbidden("evaluator only")
@@ -52,22 +82,11 @@ class Antibody:
             nomination=t.load(db,"treasury_nomination",reproduction["nomination"])
             if p in (nomination["proposer"],release["release_principal"]):raise Forbidden("independent evaluator required")
             f=Factory(self.k)
-            historical=[]
-            for row in db.execute("SELECT id,body FROM antibody_case WHERE asset=? ORDER BY id LIMIT 501",(asset,)):
-                b=json.loads(row["body"])
-                if digest(b)!=row["id"]:raise Conflict("regression integrity")
-                historical.append((row["id"],b))
-            if not historical or len(historical)>500:raise Conflict("bounded regression corpus required")
+            historical=self.historical(db,asset)
             cases=f.load(db,"factory_suite",suite)["cases"]
             if any(not isinstance(c["input"],str) or not isinstance(c["expected"],str) or len(c["input"])>1000 or len(c["expected"])>3000 for c in cases):raise ValueError("bounded text corpus")
             if db.execute("SELECT 1 FROM experiment_holdout WHERE suite=?",(suite,)).fetchone():raise Conflict("holdout consumed")
-            # Exclude all inputs from source evaluation suites, including non-failing cases.
-            prior={nomination["source_suite"],reproduction["suite"]}|{b["suite"] for _,b in historical}
-            prior.update(x[0] for x in db.execute("SELECT suite FROM frontier_trial WHERE asset=?",(asset,)))
-            prior.update(x[0] for x in db.execute("SELECT suite FROM antibody_repair WHERE json_extract(body,'$.asset')=?",(asset,)))
-            inputs={digest(c["input"]) for c in cases}
-            for sid in prior:
-                if inputs & {digest(c["input"]) for c in f.load(db,"factory_suite",sid)["cases"]}:raise Conflict("historical cohort overlap")
+            self.exclude(db,asset,suite,historical)
             train=[c for c in cases if c["split"]=="train"];val=[c for c in cases if c["split"]=="validation"];hold=[c for c in cases if c["split"]=="holdout"]
             candidates=list(itertools.islice((q for n in (1,2,3) for q in itertools.product(OPS,repeat=n)),cap))
             survivors=[q for q in candidates if all(transform(b["input"],q)==b["expected"] for _,b in historical)]

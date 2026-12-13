@@ -39,8 +39,23 @@ class Treasury:
             if not r and db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='linker_trial'").fetchone():
                 r=db.execute("SELECT body FROM linker_trial WHERE id=?",(campaign,)).fetchone()
                 source="linker"
+            if not r and db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='antibody_repair'").fetchone():
+                r=db.execute("SELECT body FROM antibody_repair WHERE id=?",(campaign,)).fetchone()
+                source="antibody"
             if not r: raise Missing("campaign absent")
             b=json.loads(r[0])
+            if source=="antibody":
+                if parents: raise Conflict("repair is a new root, not a live dependency")
+                if digest(b)!=campaign or not b["report"] or not b["report"]["superiority_signal"]: raise Conflict("repair ineligible")
+                from .antibody import Antibody
+                historical=Antibody(self.k).historical(db,b["asset"])
+                if sorted(b["regressions"])!=sorted(i for i,_ in historical): raise Conflict("repair regression corpus changed")
+                if not all(transform(c["input"],b["candidate"])==c["expected"] for _,c in historical): raise Conflict("regression failed")
+                body={"campaign":campaign,"proposer":principal,"baseline":b["baseline"],"candidate":b["candidate"],"source_suite":b["suite"],"source_evaluator":b["evaluator"],"repaired_from":b["asset"],"regressions":b["regressions"],"optimizer":"antibody","authority":"none"}
+                nid=digest(body)
+                cur=db.execute("INSERT OR IGNORE INTO treasury_nomination VALUES (?,?)",(nid,canonical(body)))
+                if cur.rowcount:self.k.event(db,principal,"treasury.nominated",{"id":nid})
+                return nid
             if source=="linker":
                 if digest(b)!=campaign or not b["research_eligible"]: raise Conflict("composition ineligible")
                 if parents and parents!=b["assets"]: raise Conflict("composition parents fixed by receipt")
@@ -71,6 +86,12 @@ class Treasury:
             n=self.load(db,"treasury_nomination",nomination)
             if principal in (n["proposer"],n.get("source_evaluator")): raise Forbidden("independent fresh reproduction required")
             for parent in n.get("parents",[]): self._usable(db,parent)
+            if n.get("optimizer")=="antibody":
+                from .antibody import Antibody
+                repair=Antibody(self.k); historical=repair.historical(db,n["repaired_from"])
+                if sorted(n["regressions"])!=sorted(i for i,_ in historical): raise Conflict("repair regression corpus changed")
+                if not all(transform(c["input"],n["candidate"])==c["expected"] for _,c in historical): raise Conflict("regression failed")
+                repair.exclude(db,n["repaired_from"],suite,historical)
             if suite==n["source_suite"]: raise Conflict("fresh cohort required")
             original=f.load(db,"factory_suite",n["source_suite"])["cases"]
             new=f.load(db,"factory_suite",suite)["cases"]
@@ -120,6 +141,12 @@ class Treasury:
             if not all(c.check(db,x,self.k.clock())["usable"] for x in evidence): raise Conflict("evidence unavailable")
             b={"reproduction":reproduction,"release_principal":principal,"evidence":sorted(set(evidence)),"program":n["candidate"],"authority":"none","deployment_authorized":False}
             if n.get("parents"): b["parents"]=n["parents"]
+            if n.get("optimizer")=="antibody":
+                from .antibody import Antibody
+                historical=Antibody(self.k).historical(db,n["repaired_from"])
+                if sorted(n["regressions"])!=sorted(i for i,_ in historical): raise Conflict("repair regression corpus changed")
+                if not all(transform(x["input"],n["candidate"])==x["expected"] for _,x in historical): raise Conflict("regression failed")
+                b["repaired_from"]=n["repaired_from"]
             aid=digest(b)
             old=db.execute("SELECT id FROM treasury_release WHERE reproduction=?",(reproduction,)).fetchone()
             if old:
