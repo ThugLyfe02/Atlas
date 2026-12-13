@@ -204,3 +204,7 @@ Evaluator-only `mutation_audit` executes deterministic deletion, substitution, i
 ## Optional model-proposed GEPA search
 
 Set trusted host environment variables `ATLAS_RESEARCH_MODEL_BASE` (explicit IPv4 loopback OpenAI-compatible HTTP base) and `ATLAS_RESEARCH_MODEL`, then invoke operator `gepa_run` with `model_backed: true`. GEPA sends training/validation traces only to the configured endpoint, accepts only the existing allowlisted DSL, and caps proposal attempts and requested output tokens. No tools, arbitrary code or deployment authority. The runtime test uses a deterministic transport fixture; live model quality and provider billing remain unverified. A durable holdout reservation commits before optimization; inference and candidate search run outside the SQLite write transaction. Settlement checks the reservation, and failed or interrupted reservations are never automatically recycled. Use a dedicated research workspace; live model quality and concurrency throughput are not yet qualified.
+
+## Regression-constrained GEPA
+
+The operator may pass `parent` to `gepa_run`. The qualified parent supplies the actual baseline; inherited critical and approved regression constraints are frozen before search, counted in evaluation budgets, and checked again during settlement. Historical inputs are excluded from new cohorts. A successful parent-bound receipt automatically requires conservation and the same parent in Treasury. This remains a bounded local DSL, not a general model architecture optimizer.

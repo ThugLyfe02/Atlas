@@ -71,6 +71,11 @@ class Treasury:
                 if cur.rowcount:self.k.event(db,principal,"treasury.nominated",{"id":nid})
                 return nid
             if digest(b)!=campaign or not b["report"]["superiority_signal"]: raise Conflict("campaign ineligible")
+            if source=="gepa" and b.get("parent"):
+                if parents and parents!=[b["parent"]]:raise Conflict("optimizer parent mismatch")
+                parents=[b["parent"]];conserve=True
+                from .conservation import constraints
+                if digest(sorted(constraints(db,self.k,parents)))!=b["regression_corpus"]:raise Conflict("optimizer regression corpus stale")
             for parent in parents:
                 pb,_,_=self._usable(db,parent)
                 if b["baseline"]!=pb["program"]: raise Conflict("campaign baseline must equal parent program")
@@ -102,6 +107,9 @@ class Treasury:
                 sources=n.get("parents",[])+([n["repaired_from"]] if n.get("repaired_from") else [])
                 conservation=check(db,self.k,n["candidate"],sources)
                 if not conservation["cases"] or not conservation["passed"]: raise Conflict("critical competency conservation failed")
+                from .conservation import constraints
+                regression_inputs={digest(c["input"]) for c in constraints(db,self.k,sources).values()}
+                if regression_inputs & {digest(c["input"]) for c in f.load(db,"factory_suite",suite)["cases"]}:raise Conflict("historical regression overlap")
             if suite==n["source_suite"]: raise Conflict("fresh cohort required")
             original=f.load(db,"factory_suite",n["source_suite"])["cases"]
             new=f.load(db,"factory_suite",suite)["cases"]

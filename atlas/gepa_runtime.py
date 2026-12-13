@@ -9,8 +9,9 @@ from .campaign import Campaign
 from .experiments import transform
 from .compounding import paired_gain
 
-def optimize_local(cases,budget,model_proposer=None,baseline=None):
+def optimize_local(cases,budget,model_proposer=None,baseline=None,regressions=None):
     baseline=["identity"] if baseline is None else baseline
+    regressions=[] if regressions is None else regressions
     from gepa import optimize
     from gepa.core.adapter import EvaluationBatch
     train=[c for c in cases if c["split"]=="train"];val=[c for c in cases if c["split"]=="validation"]
@@ -18,12 +19,14 @@ def optimize_local(cases,budget,model_proposer=None,baseline=None):
         propose_new_texts=None
         def __init__(self):self.calls=0
         def evaluate(self,batch,candidate,capture_traces=False):
-            if self.calls+len(batch)>budget:raise RuntimeError("metric budget exhausted")
-            self.calls+=len(batch)
+            cost=len(batch)+len(regressions)
+            if self.calls+cost>budget:raise RuntimeError("metric budget exhausted")
+            self.calls+=cost
             program=json.loads(candidate["program"])
             outputs=[transform(c["input"],program) for c in batch]
-            scores=[float(y==c["expected"]) for c,y in zip(batch,outputs)]
-            return EvaluationBatch(outputs=outputs,scores=scores,trajectories=[{"input":c["input"],"expected":c["expected"],"output":y,"correct":s==1} for c,y,s in zip(batch,outputs,scores)] if capture_traces else None)
+            preserved=all(transform(c["input"],program)==c["expected"] for c in regressions)
+            scores=[float(preserved and y==c["expected"]) for c,y in zip(batch,outputs)]
+            return EvaluationBatch(outputs=outputs,scores=scores,num_metric_calls=cost,trajectories=[{"input":c["input"],"expected":c["expected"],"output":y,"correct":s==1} for c,y,s in zip(batch,outputs,scores)] if capture_traces else None)
         def make_reflective_dataset(self,candidate,eval_batch,components_to_update):
             return {"program":eval_batch.trajectories or []}
     adapter=Adapter()
@@ -34,7 +37,7 @@ def optimize_local(cases,budget,model_proposer=None,baseline=None):
 
 class GEPAResearch:
     def __init__(self,k):self.k=k
-    def run(self,suite,budget,actor,model_backed=False):
+    def run(self,suite,budget,actor,model_backed=False,parent=None):
         if actor!="operator":raise Forbidden("operator only")
         if type(model_backed) is not bool:raise ValueError("model_backed flag")
         proposer=None
@@ -49,21 +52,46 @@ class GEPAResearch:
             if len(cases)>100 or any(not isinstance(c["input"],str) or not isinstance(c["expected"],str) or len(c["input"])>1000 or len(c["expected"])>3000 for c in cases):raise ValueError("bounded text cohort")
             hold=[c for c in cases if c["split"]=="holdout"]
             if budget<2*len(hold)+4*len(cases):raise ValueError("insufficient budget")
-            reservation={"reservation":secrets.token_hex(32),"scope":"GEPA reserved holdout"}
+            baseline=["identity"]; regression_cases={}; fingerprint=None
+            if parent is not None:
+                from .treasury import Treasury
+                from .conservation import constraints
+                from .antibody import Antibody
+                t=Treasury(self.k);t.install(db)
+                baseline=t._usable(db,parent)[0]["program"]
+                regression_cases=constraints(db,self.k,[parent])
+                if not 1<=len(regression_cases)<=100:raise Conflict("bounded inherited regression corpus required")
+                fingerprint=digest(sorted(regression_cases))
+                if not all(transform(c["input"],baseline)==c["expected"] for c in regression_cases.values()):raise Conflict("parent violates inherited regression")
+                if {digest(c["input"]) for c in cases}&{digest(c["input"]) for c in regression_cases.values()}:raise Conflict("historical regression overlap")
+                history=Antibody(self.k);history.install(db);history.exclude(db,parent,suite,[])
+            reservation={"reservation":secrets.token_hex(32),"scope":"GEPA reserved holdout","parent":parent,"regression_corpus":fingerprint}
             db.execute("INSERT INTO experiment_holdout VALUES (?,?)",(suite,canonical(reservation)))
             self.k.event(db,actor,"gepa.reserved",{"suite":suite,"reservation":reservation["reservation"]})
         try:
-            candidate,calls=optimize_local([c for c in cases if c["split"]!="holdout"],budget-2*len(hold),proposer)
+            visible=[c for c in cases if c["split"]!="holdout"]
+            if parent is None:
+                candidate,calls=optimize_local(visible,budget-2*len(hold),proposer)
+            else:
+                candidate,calls=optimize_local(visible,budget-2*len(hold)-len(regression_cases),proposer,baseline,list(regression_cases.values()))
+                calls+=len(regression_cases)
+                if not all(transform(c["input"],candidate)==c["expected"] for c in regression_cases.values()):raise Conflict("candidate violates inherited regression")
             if proposer and not proposer.valid:raise Conflict("no valid model proposals")
             if type(calls) is not int or not 0<=calls<=budget-2*len(hold):raise Conflict("metric budget violated")
-            rows=[dict(id=c["id"],baseline=transform(c["input"],["identity"])==c["expected"],candidate=transform(c["input"],candidate)==c["expected"],baseline_cost=1,candidate_cost=len(candidate),critical=c["critical"]) for c in hold]
-            body={"suite":suite,"baseline":["identity"],"candidate":candidate,"metric_calls":calls+2*len(hold),"budget":budget,"report":paired_gain(rows),"scope":"real GEPA engine with deterministic proposal callback and local transforms","deployment_authorized":False}
+            rows=[dict(id=c["id"],baseline=transform(c["input"],baseline)==c["expected"],candidate=transform(c["input"],candidate)==c["expected"],baseline_cost=len(baseline),candidate_cost=len(candidate),critical=c["critical"]) for c in hold]
+            body={"suite":suite,"baseline":baseline,"candidate":candidate,"metric_calls":calls+2*len(hold),"budget":budget,"report":paired_gain(rows),"scope":"real GEPA engine with deterministic proposal callback and local transforms","deployment_authorized":False}
             if proposer:
                 body.update(scope="GEPA local DSL with loopback model proposals",model=proposer.model,proposal_calls=proposer.calls,valid_proposals=proposer.valid,requested_output_token_cap=proposer.limit*64)
+            if parent is not None:body.update(parent=parent,regression_corpus=fingerprint,regression_count=len(regression_cases))
             key=digest(body)
             with self.k.tx() as db:
                 row=db.execute("SELECT report FROM experiment_holdout WHERE suite=?",(suite,)).fetchone()
                 if not row or json.loads(row[0])!=reservation:raise Conflict("research reservation lost")
+                if parent is not None:
+                    from .treasury import Treasury
+                    from .conservation import constraints
+                    Treasury(self.k)._usable(db,parent)
+                    if digest(sorted(constraints(db,self.k,[parent])))!=fingerprint:raise Conflict("regression corpus changed during search")
                 db.execute("CREATE TABLE IF NOT EXISTS gepa_campaign(id TEXT PRIMARY KEY,body TEXT NOT NULL)")
                 db.execute("INSERT INTO gepa_campaign VALUES (?,?)",(key,canonical(body)))
                 db.execute("UPDATE experiment_holdout SET report=? WHERE suite=?",(canonical({"id":key,"scope":body["scope"]}),suite))
