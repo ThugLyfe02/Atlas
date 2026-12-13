@@ -99,6 +99,8 @@ class GEPAResearch:
                 db.execute("UPDATE experiment_holdout SET report=? WHERE suite=?",(canonical({"id":key,"scope":body["scope"]}),suite))
                 from .research_outbox import ResearchOutbox
                 ResearchAdmission(self.k).settle(db,reservation["reservation"],body["metric_calls"])
+                from .research_commons import ResearchCommons
+                ResearchCommons(self.k).register(db,"gepa",key,body)
                 ResearchOutbox(self.k).emit(db,"gepa.completed",key)
                 self.k.event(db,actor,"gepa.executed",{"id":key,"suite":suite})
             return {"id":key,**body}

@@ -40,6 +40,8 @@ class Campaign:
             cid=digest(b)
             db.execute("INSERT INTO closed_campaign VALUES (?,?,?)",(cid,suite,canonical(b)))
             db.execute("INSERT INTO experiment_holdout VALUES (?,?)",(suite,canonical({"id":cid,"scope":b["scope"]})))
+            from .research_commons import ResearchCommons
+            ResearchCommons(self.k).register(db,"campaign",cid,b)
             self.k.event(db,actor,"campaign.executed",{"id":cid,"suite":suite,"eligible":report["superiority_signal"]})
             return {"id":cid,**b}
     def preserve(self,campaign,evidence,actor):

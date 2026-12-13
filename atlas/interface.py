@@ -348,6 +348,12 @@ OP_ONLY.update(("debt_allocate","debt_observe"))
 SCHEMAS["qualified_input_bind"]=("Pin inputs for a verified local DSL task.",{"mission":{"type":"string"},"task":{"type":"string"},"inputs":{"type":"array"}},["mission","task","inputs"])
 OP_ONLY.add("qualified_input_bind")
 
+SCHEMAS.update({
+ "research_commons_lookup":("Find prior exact task-semantic research outcomes.",{"suite":{"type":"string"}},["suite"]),
+ "research_commons_backfill":("Index historical local campaign receipts in bounded batches.",{"limit":{"type":"integer"}},[])
+})
+OP_ONLY.update(("research_commons_lookup","research_commons_backfill"))
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -381,6 +387,10 @@ def dispatch(k,role,name,a):
         from .debt_allocation import DebtAllocation
         d=DebtAllocation(k)
         return (d.plan if name=="debt_allocate" else d.observe)(actor=role,**a)
+    if name in ("research_commons_lookup","research_commons_backfill"):
+        from .research_commons import ResearchCommons
+        r=ResearchCommons(k)
+        return (r.lookup if name=="research_commons_lookup" else r.backfill)(actor=role,**a)
     if name=="capital_preservation_plan":
         from .capital_preservation import CapitalPreservation
         return CapitalPreservation(k).plan(actor=role,**a)

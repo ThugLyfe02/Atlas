@@ -256,3 +256,7 @@ An evaluator may pass a persistent `PrivateCohortLedger` to `evaluate_private` t
 ## Dependency-aware research debt allocation
 
 `debt_allocate` accepts up to 16 unavailable asset IDs with estimated integer recovery costs and a budget. It exhaustively optimizes feasible recovery subsets against verified historical invocation counts, honoring all live ancestor prerequisites and excluding permanent revocations. Shared downstream assets are counted once. `debt_observe` records actual current qualification against the immutable plan; it does not infer causation or actual spend. No plan confers execution or release authority. Inventory is bounded to 256 assets; estimated restoration is conditional on successful independent requalification.
+
+## Research commons
+
+Local Campaign and GEPA settlements now atomically index both successful and negative research receipts. `research_commons_lookup` matches exact input/label/split/critical semantics regardless of case IDs or ordering; `research_commons_backfill` migrates old results in bounded batches. The registry validates source receipts on lookup and never indexes private sealed benchmarks. Negative outcomes are advisory, not a prohibition on fresh research or evidence of universal failure.
