@@ -400,6 +400,12 @@ SCHEMAS.update({
 })
 OP_ONLY.update(("package_inventory","package_impact"))
 
+SCHEMAS.update({
+ "pipeline_cache_execute":("Reuse exact qualified local pipeline outputs after revalidation.",{"receipt":{"type":"string"},"inputs":{"type":"array"}},["receipt","inputs"]),
+ "pipeline_cache_purge":("Purge local compiled pipeline cache.",{},[])
+})
+OP_ONLY.update(("pipeline_cache_execute","pipeline_cache_purge"))
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -415,6 +421,10 @@ def dispatch(k,role,name,a):
     if name in ("evaluator_mutation_audit","confidence_calibration"):
         from .evaluator_assurance import mutation_audit,calibration
         return mutation_audit() if name=="evaluator_mutation_audit" else calibration(**a)
+    if name in ("pipeline_cache_execute","pipeline_cache_purge"):
+        from .pipeline_cache import PipelineCache
+        p=PipelineCache(k)
+        return (p.execute if name=="pipeline_cache_execute" else p.purge)(actor=role,**a)
     if name in ("pipeline_optimize","pipeline_differential"):
         from .pipeline_optimizer import PipelineOptimizer
         p=PipelineOptimizer(k)
