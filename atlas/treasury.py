@@ -87,7 +87,8 @@ class Treasury:
             cur=db.execute("INSERT OR IGNORE INTO treasury_nomination VALUES (?,?)",(nid,canonical(body)))
             if cur.rowcount:self.k.event(db,principal,"treasury.nominated",{"id":nid})
             return nid
-    def reproduce(self,token,nomination,suite):
+    def reproduce(self,token,nomination,suite,isolated=False):
+        if type(isolated) is not bool:raise ValueError("isolated flag")
         g=Governance(self.k); principal,role=g.authenticate(token)
         if role!="evaluator": raise Forbidden("evaluator only")
         with self.k.tx() as db:
@@ -130,15 +131,25 @@ class Treasury:
             if db.execute("SELECT 1 FROM treasury_reproduction WHERE nomination=?",(nomination,)).fetchone(): raise Conflict("nomination already evaluated")
             hold=[c for c in new if c["split"]=="holdout"]
             rows=[dict(id=c["id"],baseline=transform(c["input"],n["baseline"])==c["expected"],candidate=transform(c["input"],n["candidate"])==c["expected"],baseline_cost=len(n["baseline"]),candidate_cost=len(n["candidate"]),critical=c["critical"]) for c in hold]
+            process_receipt=None
+            if isolated:
+                from .evaluator_process import run
+                programs=[n["baseline"],n["candidate"]]+(n["baselines"][1:] if n.get("optimizer")=="linker" else [])
+                process_receipt=run(programs,hold)
+                for row,result in zip(rows,process_receipt["results"]):
+                    if result["correct"][:2]!=[row["baseline"],row["candidate"]]:raise Conflict("independent process disagreement")
             report=paired_gain(rows)
             comparisons=[]
             if n.get("optimizer")=="linker":
-                for program in n["baselines"]:
-                    comparison=paired_gain([dict(row,baseline=transform(c["input"],program)==c["expected"],baseline_cost=len(program)) for row,c in zip(rows,hold)])
+                for index,program in enumerate(n["baselines"]):
+                    comparison_rows=[dict(row,baseline=transform(c["input"],program)==c["expected"],baseline_cost=len(program)) for row,c in zip(rows,hold)]
+                    if process_receipt and any(result["correct"][0 if index==0 else index+1]!=row["baseline"] for row,result in zip(comparison_rows,process_receipt["results"])):raise Conflict("independent component disagreement")
+                    comparison=paired_gain(comparison_rows)
                     comparisons.append(comparison)
                 report["superiority_signal"]=all(x["superiority_signal"] and x["p_one_sided"]<=.05/len(comparisons) for x in comparisons)
             b={"nomination":nomination,"suite":suite,"evaluator":principal,"rows":rows,"report":report,"scope":"deterministic local reproduction","cost_units":"transform steps","deployment_authorized":False}
             if comparisons: b["component_comparisons"]=comparisons
+            if process_receipt is not None:b["process_reproduction"]={"request":process_receipt["request"],"receipt":digest(process_receipt),"scope":"same-host subprocess cross-check; not independent host"}
             if conservation is not None: b["conservation"]=conservation
             rid=digest(b)
             db.execute("INSERT INTO treasury_reproduction VALUES (?,?,?,?)",(rid,nomination,suite,canonical(b)))

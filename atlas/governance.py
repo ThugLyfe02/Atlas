@@ -116,7 +116,7 @@ class Governance:
             from .treasury import Treasury
             treasury=Treasury(self.k)
             required={"treasury_nominate":{"campaign"},"treasury_reproduce":{"nomination","suite"},"treasury_release":{"reproduction","evidence"}}[name]
-            if not required<=set(args) or set(args)- (required|({"parents","conserve"} if name=="treasury_nominate" else set())): raise ValueError("invalid treasury arguments")
+            if not required<=set(args) or set(args)- (required|({"parents","conserve"} if name=="treasury_nominate" else {"isolated"} if name=="treasury_reproduce" else set())): raise ValueError("invalid treasury arguments")
             return {"treasury_nominate":treasury.nominate,"treasury_reproduce":treasury.reproduce,"treasury_release":treasury.release}[name](token,**args)
         t=Tribunal(self.k)
         guard=self._guard(token,principal,role)
