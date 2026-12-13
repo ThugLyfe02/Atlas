@@ -363,6 +363,12 @@ OP_ONLY.update(("evaluator_mutation_audit","confidence_calibration"))
 SCHEMAS["novelty_enable"]=("Enable irreversible exact local research overlap admission.",{},[])
 OP_ONLY.add("novelty_enable")
 
+SCHEMAS.update({
+ "capability_compile":("Compile a bounded qualified local text pipeline.",{"components":{"type":"array"}},["components"]),
+ "capability_execute":("Execute a separately qualified local pipeline.",{"receipt":{"type":"string"},"inputs":{"type":"array"}},["receipt","inputs"])
+})
+OP_ONLY.update(("capability_compile","capability_execute"))
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -378,6 +384,10 @@ def dispatch(k,role,name,a):
     if name in ("evaluator_mutation_audit","confidence_calibration"):
         from .evaluator_assurance import mutation_audit,calibration
         return mutation_audit() if name=="evaluator_mutation_audit" else calibration(**a)
+    if name in ("capability_compile","capability_execute"):
+        from .capability_compiler import CapabilityCompiler
+        c=CapabilityCompiler(k)
+        return (c.compile if name=="capability_compile" else c.execute)(actor=role,**a)
     if name=="qualified_input_bind":
         from .qualified_execution import QualifiedExecution
         return QualifiedExecution(k).bind(**a,actor=role)

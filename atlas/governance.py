@@ -46,6 +46,10 @@ class Governance:
     def dispatch(self,token,name,args):
         principal,role=self.authenticate(token)
         if not isinstance(args,dict): raise ValueError("object required")
+        if name=="capability_qualify":
+            from .capability_compiler import CapabilityCompiler
+            if set(args)!={"plan","suite","min_correct_bps"}:raise ValueError("invalid compiler arguments")
+            return CapabilityCompiler(self.k).qualify(token,**args)
         if name=="competence_audit":
             from .reproducibility_audit import ReproducibilityAudit
             if set(args)!={"receipt"}:raise ValueError("invalid audit arguments")
