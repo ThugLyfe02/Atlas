@@ -16,3 +16,22 @@ class GEPATests(unittest.TestCase):
             self.assertTrue(r["report"]["superiority_signal"])
             self.assertLessEqual(r["metric_calls"],300)
             with self.assertRaises(Conflict):GEPAResearch(k).run(s,300,"operator")
+
+    def test_optimizer_to_treasury(self):
+        from atlas.governance import Governance
+        from atlas.treasury import Treasury
+        from atlas.cortex import Cortex
+        with tempfile.TemporaryDirectory() as d:
+            k=Kernel(d+"/db");f=Factory(k);g=Governance(k);t=Treasury(k)
+            def suite(offset):
+                return f.freeze([dict(id="c"+str(i),input="  ITEM "+str(i+offset)+"  ",expected="item "+str(i+offset),critical=i==19,split="train" if i<5 else "validation" if i<10 else "holdout") for i in range(20)],"operator")
+            result=GEPAResearch(k).run(suite(0),300,"operator")
+            p=g.issue("gepa-proposer","proposer",600,"operator")
+            e=g.issue("gepa-evaluator","evaluator",600,"operator")
+            r=g.issue("gepa-release","release",600,"operator")
+            n=t.nominate(p,result["id"])
+            reproduction=t.reproduce(e,n,suite(100))
+            self.assertTrue(reproduction["report"]["superiority_signal"])
+            evidence=Cortex(k).add("fixture","fixture",[],600,"operator")["id"]
+            asset=t.release(r,reproduction["id"],[evidence])
+            self.assertEqual(t.recall(asset,"operator")["program"],result["candidate"])

@@ -32,6 +32,10 @@ class Treasury:
         with self.k.tx() as db:
             g._guard(token,principal,role)(db); self.install(db); Campaign(self.k).install(db)
             r=db.execute("SELECT body FROM closed_campaign WHERE id=?",(campaign,)).fetchone()
+            source="local-campaign"
+            if not r and db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='gepa_campaign'").fetchone():
+                r=db.execute("SELECT body FROM gepa_campaign WHERE id=?",(campaign,)).fetchone()
+                source="gepa"
             if not r: raise Missing("campaign absent")
             b=json.loads(r[0])
             if digest(b)!=campaign or not b["report"]["superiority_signal"]: raise Conflict("campaign ineligible")
@@ -39,6 +43,7 @@ class Treasury:
                 pb,_,_=self._usable(db,parent)
                 if b["baseline"]!=pb["program"]: raise Conflict("campaign baseline must equal parent program")
             body={"campaign":campaign,"proposer":principal,"baseline":b["baseline"],"candidate":b["candidate"],"source_suite":b["suite"],"authority":"none"}
+            if source=="gepa": body["optimizer"]="gepa"
             if parents: body["parents"]=parents
             nid=digest(body)
             cur=db.execute("INSERT OR IGNORE INTO treasury_nomination VALUES (?,?)",(nid,canonical(body)))
@@ -61,7 +66,7 @@ class Treasury:
                 for ancestor in self._lineage(db,parent):
                     _,ar,an=self._usable_single(db,ancestor)
                     prior={ar["suite"],an["source_suite"]}
-                    for table in ("frontier_trial","meta_ablation"):
+                    for table in ("frontier_trial","meta_ablation","reuse_trial"):
                         if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",(table,)).fetchone():
                             prior.update(x[0] for x in db.execute("SELECT suite FROM "+table+" WHERE asset=?",(ancestor,)))
                     for sid in prior:
