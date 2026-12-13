@@ -46,6 +46,10 @@ class Governance:
     def dispatch(self,token,name,args):
         principal,role=self.authenticate(token)
         if not isinstance(args,dict): raise ValueError("object required")
+        if name=="witness_equivocation_report":
+            from .witness_quorum import WitnessQuorum
+            if set(args)!={"left","right"}:raise ValueError("invalid equivocation arguments")
+            return WitnessQuorum(self.k).report_equivocation(token,**args)
         if name=="witness_quorum_configure":
             from .witness_quorum import WitnessQuorum
             if set(args)!={"log","public_keys","minimum","initial"}:raise ValueError("invalid witness policy arguments")
