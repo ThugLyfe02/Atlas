@@ -46,6 +46,10 @@ class Governance:
     def dispatch(self,token,name,args):
         principal,role=self.authenticate(token)
         if not isinstance(args,dict): raise ValueError("object required")
+        if name=="tournament_run":
+            from .research_tournament import Tournament
+            if set(args)!={"baseline","challengers","suite"}:raise ValueError("invalid tournament arguments")
+            return Tournament(self.k).run(token,**args)
         if name=="flywheel_select":
             from .flywheel import Flywheel
             if set(args)!={"slot","result","expected_generation"}:raise ValueError("invalid selection arguments")

@@ -9,6 +9,8 @@ GATES={
  "provider_succession":("succession.proposed","succession.selected"),
  "causal_research":("causal.proposed","causal.observed"),
  "semantic_assurance":("semantic.frozen","semantic.evaluated"),
+ "research_flywheel":("flywheel.selected","flywheel.requalification_required"),
+ "tournament_qualification":("tournament.executed",),
  "shadow_qualification":("shadow.frozen","shadow.executed","shadow.reviewed"),
 }
 def maturity(k,actor):
