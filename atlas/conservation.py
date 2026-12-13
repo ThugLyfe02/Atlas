@@ -28,6 +28,8 @@ def constraints(db,k,assets):
                 if item["critical"]:
                     key=digest([item["input"],item["expected"]])
                     cases[key]={"input":item["input"],"expected":item["expected"]}
+        from .regression_foundry import approved_constraints
+        cases.update(approved_constraints(db,k,a))
         if len(cases)>5000:raise Conflict("conservation corpus bound")
     return cases
 

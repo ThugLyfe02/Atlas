@@ -196,3 +196,7 @@ The operator-only `cache_execute` runs a qualified local program and memoizes ex
 ## Regression sensitivity laboratory
 
 Evaluator-only `mutation_audit` executes deterministic deletion, substitution, insertion and adjacent-swap mutants against historical critical competency constraints. It records detected mutants, surviving mutants and counterexample fingerprints. Survivors are not assumed defective or equivalent; the score is raw historical corpus sensitivity, not an estimate of model reliability. Operator-only `mutation_inspect` revalidates evidence and corpus identity. No holdout or deployment authority is granted.
+
+## Mutation-to-regression feedback
+
+`regression_propose` uses a fixed synthetic probe corpus and greedy set cover to find compact behavioral distinctions for surviving program mutations. The reference program supplies proposed outputs, not independent ground truth. A separate release credential must explicitly approve selected probes with valid evidence via `regression_approve`. Approved probes extend historical conservation constraints; stale approval evidence blocks their use and previous mutation audits become stale when their corpus changes. These probes are never counted as independent holdout observations.

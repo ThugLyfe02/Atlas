@@ -46,6 +46,12 @@ class Governance:
     def dispatch(self,token,name,args):
         principal,role=self.authenticate(token)
         if not isinstance(args,dict): raise ValueError("object required")
+        if name in ("regression_propose","regression_approve"):
+            from .regression_foundry import RegressionFoundry
+            required={"audit"} if name=="regression_propose" else {"proposal","indices","evidence"}
+            if set(args)!=required:raise ValueError("invalid regression arguments")
+            f=RegressionFoundry(self.k)
+            return (f.propose if name=="regression_propose" else f.approve)(token,**args)
         if name=="mutation_audit":
             from .mutation_lab import MutationLab
             if set(args)!={"asset"}:raise ValueError("invalid mutation arguments")
