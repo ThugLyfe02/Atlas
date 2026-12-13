@@ -9,6 +9,7 @@ GATES={
  "provider_succession":("succession.proposed","succession.selected"),
  "causal_research":("causal.proposed","causal.observed"),
  "semantic_assurance":("semantic.frozen","semantic.evaluated"),
+ "scheduled_requalification":("requalification.configured","requalification.swept"),
  "research_flywheel":("flywheel.selected","flywheel.requalification_required"),
  "tournament_qualification":("tournament.executed",),
  "shadow_qualification":("shadow.frozen","shadow.executed","shadow.reviewed"),
