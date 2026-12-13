@@ -1,0 +1,2 @@
+# Mission containment
+An operator may trip a mission circuit at an exact generation. The kernel immediately fences active leases through existing recovery rules, refuses new claims and successful verification, and leaves unrelated missions available. Effectful ambiguity must be reconciled; no automatic retry is granted. Reopening requires a distinct security credential, valid evidence and no running or uncertain work. This is local kernel containment, not revocation of remote requests already sent. A trusted operator must reconcile external effects separately.

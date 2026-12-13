@@ -200,6 +200,8 @@ class Kernel:
             for t in db.execute("SELECT t.* FROM task t JOIN mission m ON t.mission=m.id WHERE t.status='queued' AND t.backend=? ORDER BY m.created,t.id",(backend,)).fetchall():
                 t=self.task(db,t["mission"],t["id"])
                 if t["status"]!="queued": continue
+                from .circuit_breaker import CircuitBreaker
+                if CircuitBreaker(self).blocked(db,t["mission"]):continue
                 from .economy import Economy
                 from .institution import Institution
                 try:
@@ -238,6 +240,8 @@ class Kernel:
             return None
     def _held(self,db,mid,tid,lease,actor,principal=None):
         t=self.task(db,mid,tid)
+        from .circuit_breaker import CircuitBreaker
+        if CircuitBreaker(self).blocked(db,mid):raise Conflict("mission circuit open")
         from .economy import Economy
         Economy(self).guard(db,mid)
         from .institution import Institution
@@ -285,6 +289,8 @@ class Kernel:
         evidence={"source":require_text(source,"source",2000),"observation":require_text(observation,"observation",12000)}
         with self.tx() as db:
             t=self.task(db,mid,tid)
+            from .circuit_breaker import CircuitBreaker
+            if CircuitBreaker(self).blocked(db,mid):raise Conflict("mission circuit open")
             from .economy import Economy
             Economy(self).guard(db,mid)
             from .institution import Institution

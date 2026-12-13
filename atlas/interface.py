@@ -294,6 +294,12 @@ SCHEMAS.update({
 })
 OP_ONLY.update(("execution_trace","institutional_index"))
 
+SCHEMAS.update({
+ "circuit_trip":("Open a mission circuit and fence active work.",{"mission":{"type":"string"},"expected_generation":{"type":"integer"},"reason":{"type":"string"}},["mission","expected_generation","reason"]),
+ "circuit_status":("Inspect the current mission circuit.",{"mission":{"type":"string"}},["mission"])
+})
+OP_ONLY.update(("circuit_trip","circuit_status"))
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -306,6 +312,10 @@ def dispatch(k,role,name,a):
     if not isinstance(a,dict): raise ValueError("arguments must be object")
     _,props,required=SCHEMAS[name]
     if set(a)-set(props) or set(required)-set(a): raise ValueError("unexpected or missing arguments")
+    if name in ("circuit_trip","circuit_status"):
+        from .circuit_breaker import CircuitBreaker
+        c=CircuitBreaker(k)
+        return (c.trip if name=="circuit_trip" else c.status)(actor=role,**a)
     if name=="execution_trace":
         from .execution_trace import trace
         return trace(k,actor=role,**a)

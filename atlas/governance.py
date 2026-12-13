@@ -46,6 +46,10 @@ class Governance:
     def dispatch(self,token,name,args):
         principal,role=self.authenticate(token)
         if not isinstance(args,dict): raise ValueError("object required")
+        if name=="circuit_reset":
+            from .circuit_breaker import CircuitBreaker
+            if set(args)!={"mission","expected_generation","evidence"}:raise ValueError("invalid reset arguments")
+            return CircuitBreaker(self.k).reset(token,**args)
         if name in ('cost_observe','cost_settle'):
             from .cost_reconciliation import CostReconciliation
             required={'reservation','line_ref','amount','evidence_hash'} if name=='cost_observe' else {'reservation'}
