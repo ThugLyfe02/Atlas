@@ -430,6 +430,13 @@ OP_ONLY.update(("research_forecast_freeze","research_forecast_score"))
 SCHEMAS["pipeline_economics_measure"]=("Compare matched direct and warm-cache execution costs including admission overhead.",{"receipt":{"type":"string"},"inputs":{"type":"array"},"repetitions":{"type":"integer"}},["receipt","inputs","repetitions"])
 OP_ONLY.add("pipeline_economics_measure")
 
+SCHEMAS.update({
+ "research_prediction_freeze":("Freeze a prospective learned forecast and pooled baseline.",{"plan":{"type":"string"},"horizon":{"type":"integer"}},["plan","horizon"]),
+ "research_prediction_score":("Compare prospective predictor against its frozen baseline.",{"prediction":{"type":"string"}},["prediction"]),
+ "research_prediction_report":("Report prospective predictive loss without automatic promotion.",{},[])
+})
+OP_ONLY.update(("research_prediction_freeze","research_prediction_score","research_prediction_report"))
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -549,6 +556,10 @@ def dispatch(k,role,name,a):
     if name=="effect_enforce":
         from .effect_policy import EffectPolicy
         return EffectPolicy(k).enable(**a,actor=role)
+    if name in ("research_prediction_freeze","research_prediction_score","research_prediction_report"):
+        from .research_predictor import ResearchPredictor
+        p=ResearchPredictor(k)
+        return {"research_prediction_freeze":p.freeze,"research_prediction_score":p.score,"research_prediction_report":p.report}[name](actor=role,**a)
     if name in ("research_forecast_freeze","research_forecast_score"):
         from .research_calibration import ResearchCalibration
         c=ResearchCalibration(k)

@@ -23,22 +23,25 @@ class ResearchCalibration:
         db.execute("CREATE TABLE IF NOT EXISTS research_forecast_score(forecast TEXT PRIMARY KEY REFERENCES research_forecast(id),id TEXT UNIQUE NOT NULL,body TEXT NOT NULL)")
     def freeze(self,plan,predictions,horizon,actor):
         if actor!="operator":raise Forbidden("operator only")
+        with self.k.tx() as db:
+            return self.freeze_in_tx(db,plan,predictions,horizon,actor)
+    def freeze_in_tx(self,db,plan,predictions,horizon,actor):
+        if actor!="operator":raise Forbidden("operator only")
         if type(horizon) is not int or not 60<=horizon<=30*86400:raise ValueError("forecast horizon seconds")
         if not isinstance(predictions,dict) or any(type(v) is not int or not 0<=v<=10000 for v in predictions.values()):raise ValueError("probability basis points")
-        with self.k.tx() as db:
-            self.install(db);p=MethodologyAllocation(self.k).load(db,plan)
-            if not p["selected"] or set(predictions)!=set(p["selected"]):raise ValueError("predictions must cover every selected suite")
-            if db.execute("SELECT 1 FROM research_forecast WHERE plan=?",(plan,)).fetchone():raise Conflict("forecast immutable")
-            for suite in p["selected"]:
-                if db.execute("SELECT 1 FROM experiment_holdout WHERE suite=?",(suite,)).fetchone() or db.execute("SELECT 1 FROM research_forecast_suite WHERE suite=?",(suite,)).fetchone():raise Conflict("forecast cohort already consumed or predicted")
-            now=self.k.clock()
-            head="0"*64
-            for row,_ in verified_events(db):head=row["hash"]
-            body={"plan":plan,"predictions":predictions,"created":now,"deadline":now+horizon,"journal_head":head,"target":"at least one allocation-bound Treasury release by deadline","authority":"none"}
-            key=digest(body);db.execute("INSERT INTO research_forecast VALUES (?,?,?)",(key,plan,canonical(body)))
-            db.executemany("INSERT INTO research_forecast_suite VALUES (?,?)",[(s,key) for s in sorted(predictions)])
-            self.k.event(db,actor,"research.forecast_frozen",{"id":key,"plan":plan})
-            return {"id":key,**body}
+        self.install(db);p=MethodologyAllocation(self.k).load(db,plan)
+        if not p["selected"] or set(predictions)!=set(p["selected"]):raise ValueError("predictions must cover every selected suite")
+        if db.execute("SELECT 1 FROM research_forecast WHERE plan=?",(plan,)).fetchone():raise Conflict("forecast immutable")
+        for suite in p["selected"]:
+            if db.execute("SELECT 1 FROM experiment_holdout WHERE suite=?",(suite,)).fetchone() or db.execute("SELECT 1 FROM research_forecast_suite WHERE suite=?",(suite,)).fetchone():raise Conflict("forecast cohort already consumed or predicted")
+        now=self.k.clock()
+        head="0"*64
+        for row,_ in verified_events(db):head=row["hash"]
+        body={"plan":plan,"predictions":predictions,"created":now,"deadline":now+horizon,"journal_head":head,"target":"at least one allocation-bound Treasury release by deadline","authority":"none"}
+        key=digest(body);db.execute("INSERT INTO research_forecast VALUES (?,?,?)",(key,plan,canonical(body)))
+        db.executemany("INSERT INTO research_forecast_suite VALUES (?,?)",[(s,key) for s in sorted(predictions)])
+        self.k.event(db,actor,"research.forecast_frozen",{"id":key,"plan":plan})
+        return {"id":key,**body}
     def score(self,forecast,actor):
         if actor!="operator":raise Forbidden("operator only")
         with self.k.tx() as db:
@@ -59,7 +62,7 @@ class ResearchCalibration:
                 head=event["hash"]
                 if event["hash"]==f["journal_head"]:anchor=True
                 if event["kind"]=="research.forecast_frozen" and p.get("id")==forecast:
-                    if not anchor or frozen or p.get("plan")!=f["plan"]:raise Conflict("forecast journal binding")
+                    if not anchor or frozen or event["prev"]!=f["journal_head"] or p.get("plan")!=f["plan"]:raise Conflict("forecast journal binding")
                     frozen=True;continue
                 if not frozen or event["ts"]>f["deadline"]:continue
                 if event["kind"]=="gepa.reserved" and p.get("suite") in f["predictions"]:started.add(p["suite"])
@@ -78,4 +81,5 @@ class ResearchCalibration:
             rows=[{"suite":s,"forecast_bps":v,"released_by_deadline":s in released,"execution_observed":s in started,"allocation_completed":s in completed.values()} for s,v in sorted(f["predictions"].items())]
             body={"forecast":forecast,"plan":f["plan"],"rows":rows,"brier_score":brier(rows),"released":len(released),"not_started":sum(not r["execution_observed"] for r in rows),"journal_head":head,"scope":"frozen horizon delivery forecast; no causal or monetary claim"}
             key=digest(body);db.execute("INSERT INTO research_forecast_score VALUES (?,?,?)",(forecast,key,canonical(body)))
+            self.k.event(db,actor,"research.forecast_scored",{"forecast":forecast,"id":key,"deadline":f["deadline"]})
             return {"id":key,**body}

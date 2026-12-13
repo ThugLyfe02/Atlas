@@ -101,6 +101,21 @@ class MethodologyRegistryTests(unittest.TestCase):
                 self.assertEqual(scored["brier_score"],.5625)
                 self.assertEqual(scored["not_started"],0)
                 self.assertEqual(calibration.score(forecast["id"],"operator"),scored)
+            from atlas.research_predictor import ResearchPredictor
+            predictor=ResearchPredictor(k)
+            prospective=f.freeze([dict(id="c"+str(i),input="z a "+str(i+4900),expected=str(i+4900)+" a z",critical=i==19,split="train" if i<5 else "validation" if i<10 else "holdout") for i in range(20)],"operator")
+            with patch.object(k,"clock",return_value=forecast["deadline"]+2):
+                next_plan=a.plan([dict(suite=prospective,slot="research",budget=310,risk=1,value=100)],310,1,"operator")
+                prediction=predictor.freeze(next_plan["id"],60,"operator")
+                self.assertEqual(prediction["model"]["total"],1)
+                self.assertEqual(prediction["training_scores"],[scored["id"]])
+                self.assertEqual(predictor.report("operator")["unscored_forecasts"],1)
+                with self.assertRaises(Conflict):predictor.score(prediction["id"],"operator")
+            with patch.object(k,"clock",return_value=forecast["deadline"]+63):
+                evaluated=predictor.score(prediction["id"],"operator")
+                self.assertLess(evaluated["candidate_brier"],evaluated["baseline_brier"])
+                self.assertEqual(predictor.report("operator")["scored_suites"],1)
+                self.assertEqual(predictor.score(prediction["id"],"operator"),evaluated)
             selection.revoke(s,release["id"])
             self.assertFalse(report(k,"operator")["methodologies"][0]["methodology_currently_qualified"])
             self.assertEqual(treasury.recall(asset,"operator")["id"],asset)
