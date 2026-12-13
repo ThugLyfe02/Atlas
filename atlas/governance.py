@@ -46,6 +46,12 @@ class Governance:
     def dispatch(self,token,name,args):
         principal,role=self.authenticate(token)
         if not isinstance(args,dict): raise ValueError("object required")
+        if name in ('cost_observe','cost_settle'):
+            from .cost_reconciliation import CostReconciliation
+            required={'reservation','line_ref','amount','evidence_hash'} if name=='cost_observe' else {'reservation'}
+            if set(args)!=required:raise ValueError('invalid cost arguments')
+            c=CostReconciliation(self.k)
+            return (c.observe if name=='cost_observe' else c.settle)(token,**args)
         if name in ("sealed_policy","sealed_retire_cohort"):
             from .sealed_evaluation import SealedEvaluation
             required={"minimum"} if name=="sealed_policy" else {"cohort","reason"}

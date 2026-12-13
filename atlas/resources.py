@@ -42,6 +42,7 @@ class Resources:
         with self.k.tx() as db:
             self.install(db); r=db.execute('SELECT * FROM resource_reservation WHERE id=?',(reservation,)).fetchone()
             if not r: raise Missing('unknown reservation')
+            if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='cost_binding'").fetchone() and db.execute('SELECT 1 FROM cost_binding WHERE reservation=?',(reservation,)).fetchone(): raise Conflict('credential-separated cost settlement required')
             if actual>r['amount']: raise Conflict('overrun requires external reconciliation; hold retained')
             if r['state']=='settled':
                 if r['actual']!=actual: raise Conflict('settlement mismatch')

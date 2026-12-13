@@ -285,6 +285,9 @@ SCHEMAS.update({
 })
 OP_ONLY.update(("workspace_budget_configure","workspace_budget_status"))
 
+SCHEMAS["cost_bind"]=("Bind a held resource reservation to provider and currency.",{"reservation":{"type":"string"},"provider":{"type":"string"},"currency":{"type":"string"}},["reservation","provider","currency"])
+OP_ONLY.add("cost_bind")
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -297,6 +300,9 @@ def dispatch(k,role,name,a):
     if not isinstance(a,dict): raise ValueError("arguments must be object")
     _,props,required=SCHEMAS[name]
     if set(a)-set(props) or set(required)-set(a): raise ValueError("unexpected or missing arguments")
+    if name=="cost_bind":
+        from .cost_reconciliation import CostReconciliation
+        return CostReconciliation(k).bind(**a,actor=role)
     if name in ("workspace_budget_configure","workspace_budget_status"):
         from .workspace_budget import WorkspaceBudget
         w=WorkspaceBudget(k)
