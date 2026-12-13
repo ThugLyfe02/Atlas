@@ -46,6 +46,10 @@ class Governance:
     def dispatch(self,token,name,args):
         principal,role=self.authenticate(token)
         if not isinstance(args,dict): raise ValueError("object required")
+        if name=="witness_quorum_configure":
+            from .witness_quorum import WitnessQuorum
+            if set(args)!={"log","public_keys","minimum","initial"}:raise ValueError("invalid witness policy arguments")
+            return WitnessQuorum(self.k).configure(token,**args)
         if name=="qualification_age_configure":
             from .qualification_freshness import QualificationFreshness
             if set(args)!={"kind","max_seconds"}:raise ValueError("invalid age arguments")

@@ -63,6 +63,8 @@ class IntelligencePackages:
         if b["rights"]["scope"]!="local-only" or not all(c.check(db,x,self.k.clock())["usable"] for x in b["rights"]["evidence"]):raise Conflict("package rights unavailable")
         from .package_signing import PackageSigning
         PackageSigning(self.k).guard(db,key,b["publisher"])
+        from .witness_quorum import WitnessQuorum
+        WitnessQuorum(self.k).guard_publication(db,key)
         from .package_quorum import PackageQuorum
         PackageQuorum(self.k).guard(db,key,b["publisher"])
         p=b["pin"]

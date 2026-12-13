@@ -456,6 +456,9 @@ SCHEMAS.update({
 })
 OP_ONLY.update(("dependency_schedule_configure","dependency_schedule_tick","dependency_schedule_status"))
 
+SCHEMAS["witness_quorum_accept"]=("Accept separately signed checkpoint endorsements against the pinned policy.",{"checkpoint":{"type":"object"},"receipts":{"type":"array"},"proof":{"type":"object"}},["checkpoint","receipts"])
+OP_ONLY.add("witness_quorum_accept")
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -492,6 +495,9 @@ def dispatch(k,role,name,a):
     if name=="qualification_containment_sweep":
         from .dependency_fence import sweep
         return sweep(k,actor=role,**a)
+    if name=="witness_quorum_accept":
+        from .witness_quorum import WitnessQuorum
+        return WitnessQuorum(k).accept(actor=role,**a)
     if name=="package_transparency_consistency":
         from .transparency_consistency import prove
         return prove(k,actor=role,**a)
