@@ -68,6 +68,10 @@ class Governance:
             if set(args)!=required:raise ValueError("invalid package arguments")
             p=IntelligencePackages(self.k)
             return (p.publish if name=="package_publish" else p.revoke)(token,**args)
+        if name=="research_prediction_audit":
+            from .research_predictor import ResearchPredictor
+            if set(args)!={"prediction"}:raise ValueError("invalid prediction audit arguments")
+            return ResearchPredictor(self.k).audit(token,**args)
         if name in ("methodology_select","methodology_revoke"):
             from .methodology_selection import MethodologySelection
             required={"slot","release","expected_generation"} if name=="methodology_select" else {"release"}

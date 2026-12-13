@@ -6,7 +6,6 @@ selection, financial return, or generalization guarantee. Local clock and
 journal remain trusted; legacy unjournaled scores are not training evidence.
 """
 import json
-from collections import defaultdict
 from .core import canonical,digest,Conflict,Forbidden,Missing
 from .research_calibration import ResearchCalibration,brier
 from .methodology_allocation import MethodologyAllocation
@@ -40,6 +39,7 @@ class ResearchPredictor:
         ResearchCalibration(self.k).install(db)
         db.execute("CREATE TABLE IF NOT EXISTS research_prediction(id TEXT PRIMARY KEY,forecast TEXT UNIQUE NOT NULL REFERENCES research_forecast(id),body TEXT NOT NULL)")
         db.execute("CREATE TABLE IF NOT EXISTS research_prediction_score(id TEXT PRIMARY KEY,prediction TEXT UNIQUE NOT NULL REFERENCES research_prediction(id),body TEXT NOT NULL)")
+        db.execute("CREATE TABLE IF NOT EXISTS research_prediction_audit(id TEXT PRIMARY KEY,body TEXT NOT NULL)")
     def plan_features(self,db,plan):
         p=MethodologyAllocation(self.k).load(db,plan)
         exploration=set(p.get("exploration",{}).get("selected",[]))
@@ -60,19 +60,22 @@ class ResearchPredictor:
             if type(row["released_by_deadline"]) is not bool or row["forecast_bps"]!=f["predictions"][row["suite"]]:raise Conflict("forecast outcome schema")
         if brier(s["rows"])!=s["brier_score"]:raise Conflict("forecast score arithmetic")
         return f,s,features
-    def training(self,db,horizon,now):
-        rows=[];sources=[];seen=set();head="0"*64
+    def training(self,db,horizon,now,cutoff=None):
+        rows=[];sources=[];seen=set();head="0"*64;closed=cutoff=="0"*64
         for event,p in verified_events(db):
+            if closed:continue
             head=event["hash"]
+            if head==cutoff:closed=True
             if event["kind"]!="research.forecast_scored":continue
             if p["forecast"] in seen:raise Conflict("duplicate score event")
             seen.add(p["forecast"])
             f,s,features=self.load_score(db,p["forecast"],p["id"])
-            if p["deadline"]!=f["deadline"] or event["ts"]<f["deadline"]:raise Conflict("score chronology")
+            if p["deadline"]!=f["deadline"] or event["ts"]<f["deadline"] or event["prev"]!=s["journal_head"]:raise Conflict("score chronology")
             if event["ts"]>now or f["deadline"]>now or f["deadline"]-f["created"]!=horizon:continue
             sources.append(p["id"])
             for r in s["rows"]:rows.append({"suite":r["suite"],**features[r["suite"]],"outcome":r["released_by_deadline"]})
             if len(rows)>10000:raise Conflict("prediction training inventory bound")
+        if cutoff is not None and head!=cutoff:raise Conflict("training journal anchor missing")
         return rows,sources,head
     def freeze(self,plan,horizon,actor):
         if actor!="operator":raise Forbidden("operator only")
@@ -85,7 +88,7 @@ class ResearchPredictor:
             estimates={s:predict(model,**v) for s,v in sorted(features.items())}
             f=ResearchCalibration(self.k).freeze_in_tx(db,plan,{s:r["candidate_bps"] for s,r in estimates.items()},horizon,actor)
             if f["journal_head"]!=head or f["created"]<now:raise Conflict("prediction snapshot changed")
-            body={"forecast":f["id"],"plan":plan,"model":model,"training_scores":sources,"training_hash":digest(rows),"training_journal_head":head,"horizon":horizon,"estimates":estimates,"authority":"none","scope":"prospective local delivery forecast; no automatic allocation or promotion"}
+            body={"forecast":f["id"],"plan":plan,"model":model,"training_scores":sources,"training_hash":digest(rows),"training_journal_head":head,"training_as_of":now,"horizon":horizon,"estimates":estimates,"authority":"none","scope":"prospective local delivery forecast; no automatic allocation or promotion"}
             key=digest(body);db.execute("INSERT INTO research_prediction VALUES (?,?,?)",(key,f["id"],canonical(body)))
             self.k.event(db,actor,"research.prediction_frozen",{"id":key,"forecast":f["id"]})
             return {"id":key,**body}
@@ -95,11 +98,48 @@ class ResearchPredictor:
         b=json.loads(row["body"])
         if digest(b)!=prediction or b["forecast"]!=row["forecast"]:raise Conflict("prediction integrity")
         return b
+    def verify(self,db,prediction):
+        p=self.load(db,prediction)
+        row=db.execute("SELECT body,plan FROM research_forecast WHERE id=?",(p["forecast"],)).fetchone()
+        if not row:raise Missing("prediction forecast absent")
+        f=json.loads(row["body"])
+        if digest(f)!=p["forecast"] or row["plan"]!=p["plan"] or f["plan"]!=p["plan"] or f["journal_head"]!=p["training_journal_head"]:raise Conflict("prediction forecast binding")
+        as_of=p.get("training_as_of",f["created"])
+        if as_of>f["created"] or f["deadline"]-f["created"]!=p["horizon"]:raise Conflict("prediction horizon binding")
+        rows,sources,head=self.training(db,p["horizon"],as_of,p["training_journal_head"])
+        model=fit(rows)
+        if sources!=p["training_scores"] or digest(rows)!=p["training_hash"] or model!=p["model"]:raise Conflict("prediction training replay mismatch")
+        features=self.plan_features(db,p["plan"])
+        estimates={s:predict(model,**v) for s,v in sorted(features.items())}
+        if estimates!=p["estimates"] or {s:r["candidate_bps"] for s,r in estimates.items()}!=f["predictions"]:raise Conflict("prediction replay mismatch")
+        # The original forecast and predictor must be consecutive journal events.
+        frozen=False;registered=False;frozen_hash=None
+        for event,payload in verified_events(db):
+            if event["kind"]=="research.forecast_frozen" and payload.get("id")==p["forecast"]:
+                if frozen or event["prev"]!=head or payload.get("plan")!=p["plan"]:raise Conflict("forecast registration binding")
+                frozen=True;frozen_hash=event["hash"]
+            if event["kind"]=="research.prediction_frozen" and payload.get("id")==prediction:
+                if registered or not frozen or event["prev"]!=frozen_hash or payload.get("forecast")!=p["forecast"]:raise Conflict("predictor registration binding")
+                registered=True
+        if not registered:raise Conflict("predictor registration absent")
+        return p
+    def audit(self,token,prediction):
+        from .governance import Governance
+        g=Governance(self.k);principal,role=g.authenticate(token)
+        if role!="evaluator":raise Forbidden("evaluator required")
+        with self.k.tx() as db:
+            g._guard(token,principal,role)(db);self.install(db)
+            p=self.verify(db,prediction)
+            body={"prediction":prediction,"auditor":principal,"training_hash":p["training_hash"],"training_journal_head":p["training_journal_head"],"training_scores":p["training_scores"],"reproduced":True,"scope":"credential-separated deterministic historical replay; not external attestation or predictive superiority"}
+            key=digest(body)
+            if db.execute("INSERT OR IGNORE INTO research_prediction_audit VALUES (?,?)",(key,canonical(body))).rowcount:
+                self.k.event(db,principal,"research.prediction_audited",{"id":key,"prediction":prediction})
+            return {"id":key,**body}
     def score(self,prediction,actor):
         if actor!="operator":raise Forbidden("operator only")
         # Score closes the immutable underlying delivery forecast first.
         with self.k.tx() as db:
-            self.install(db);p=self.load(db,prediction)
+            self.install(db);p=self.verify(db,prediction)
         outcome=ResearchCalibration(self.k).score(p["forecast"],actor)
         with self.k.tx() as db:
             self.install(db);p=self.load(db,prediction)

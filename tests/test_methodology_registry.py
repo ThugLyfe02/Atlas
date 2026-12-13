@@ -116,6 +116,14 @@ class MethodologyRegistryTests(unittest.TestCase):
                 self.assertLess(evaluated["candidate_brier"],evaluated["baseline_brier"])
                 self.assertEqual(predictor.report("operator")["scored_suites"],1)
                 self.assertEqual(predictor.score(prediction["id"],"operator"),evaluated)
+                with self.assertRaises(Forbidden):predictor.audit(r,prediction["id"])
+                audit=predictor.audit(e2,prediction["id"])
+                self.assertTrue(audit["reproduced"])
+                self.assertEqual(audit["training_scores"],[scored["id"]])
+                self.assertEqual(predictor.audit(e2,prediction["id"]),audit)
+                # Replay must exclude the now available outcome of this prediction.
+                with k.tx() as db:
+                    self.assertEqual(predictor.verify(db,prediction["id"])["model"]["total"],1)
             selection.revoke(s,release["id"])
             self.assertFalse(report(k,"operator")["methodologies"][0]["methodology_currently_qualified"])
             self.assertEqual(treasury.recall(asset,"operator")["id"],asset)
