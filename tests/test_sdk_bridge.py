@@ -22,12 +22,16 @@ class SDKTests(unittest.TestCase):
             async def scenario():
                 async with Client(params) as client:
                     tools=await client.list_tools()
-                    self.assertEqual({t.name for t in tools.tools},{"claim_task","renew_lease","complete_task","effect_reserve","effect_receipt"})
+                    self.assertEqual({t.name for t in tools.tools},{"claim_task","renew_lease","complete_task","effect_reserve","effect_receipt","qualified_execute"})
                     result=await client.call_tool("claim_task",{})
                     self.assertFalse(result.is_error)
                     value=result.structured_content or json.loads(result.content[0].text)
                     job=value["task"]
                     self.assertEqual(job["mission"],mid)
+                    denied_qualified=await client.call_tool("qualified_execute",{"mission":other,"task":"r","lease":job["lease"]})
+                    self.assertTrue(denied_qualified.is_error)
+                    missing_binding=await client.call_tool("qualified_execute",{"mission":mid,"task":"r","lease":job["lease"]})
+                    self.assertTrue(missing_binding.is_error)
                     denied_effect=await client.call_tool("effect_reserve",{"mission":mid,"task":job["task"]["id"],"lease":job["lease"],"request_hash":"a"*64})
                     self.assertTrue(denied_effect.is_error)
                     args={"mission":mid,"task":job["task"]["id"],"lease":job["lease"],"success":True,"summary":"fixture","evidence":[{"source":"fixture","observation":"fixture"}]}

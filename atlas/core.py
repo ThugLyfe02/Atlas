@@ -312,6 +312,8 @@ class Kernel:
             result=json.loads(t["result"])
             if digest(result)!=result_hash: raise Conflict("stale result hash")
             if accept:
+                from .qualified_execution import QualifiedExecution
+                QualifiedExecution(self).verify_bound_result(db,t,result)
                 from .execution_witness import ExecutionWitness
                 ExecutionWitness(self).guard(db,t,result_hash)
             status="done" if accept else "failed"

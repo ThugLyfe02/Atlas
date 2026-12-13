@@ -1,6 +1,7 @@
 import tempfile
 import unittest
-from atlas.core import Kernel,Conflict,Forbidden
+from atlas.core import Kernel,Conflict,Forbidden,digest,canonical
+import json
 from atlas.factory import Factory
 from atlas.campaign import Campaign
 from atlas.governance import Governance
@@ -38,6 +39,12 @@ class QualifiedExecutionTests(unittest.TestCase):
             with self.assertRaises(Conflict):ids.dispatch(token,"complete_task",dict(mission=m,task="a",lease=j["lease"],success=True,summary="forged",evidence=[{"source":"fixture","observation":"fixture"}]))
             result=ids.dispatch(token,"qualified_execute",dict(mission=m,task="a",lease=j["lease"]))
             self.assertEqual(result["status"],"verification")
+            with k.tx() as db:
+                original=json.loads(k.task(db,m,"a")["result"])
+                tampered={**original,"outputs":["forged"]}
+                db.execute("UPDATE task SET result=? WHERE mission=? AND id=?",(canonical(tampered),m,"a"))
+            with self.assertRaises(Conflict):k.verify_result(m,"a",digest(tampered),True,"fixture","checked","operator")
+            with k.tx() as db:db.execute("UPDATE task SET result=? WHERE mission=? AND id=?",(canonical(original),m,"a"))
             self.assertEqual(k.verify_result(m,"a",result["result_hash"],True,"fixture","checked","operator")["status"],"done")
             self.assertEqual(k.missions()[0]["tasks"][0]["result"]["outputs"],["item 1"])
             self.assertTrue(k.audit()["valid"])

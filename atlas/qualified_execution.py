@@ -53,3 +53,15 @@ class QualifiedExecution:
             self.k.event(db,s["principal"],"qualified.executed",{"mission":mission,"task":task,"receipt":digest(receipt)})
             self.k._reconcile(db)
             return {"status":"verification","result_hash":digest(result),"output_hash":receipt["output_hash"]}
+
+    def verify_bound_result(self,db,t,result):
+        row=self.bound(db,t["mission"],t["id"])
+        if not row:return
+        b=json.loads(row["body"])
+        if digest(b)!=row["hash"] or b["mission"]!=t["mission"] or b["task"]!=t["id"]:raise Conflict("input integrity")
+        if QualificationLock(self.k).guard(db,t["mission"])!=b["lock"]:raise Conflict("qualification changed")
+        lock=json.loads(db.execute("SELECT body FROM qualification_lock WHERE mission=?",(t["mission"],)).fetchone()[0])
+        asset,_,_=Treasury(self.k)._usable(db,lock["asset"])
+        outputs=[transform(x,asset["program"]) for x in b["inputs"]]
+        receipt={"input_hash":row["hash"],"lock":b["lock"],"asset":lock["asset"],"program_hash":digest(asset["program"]),"output_hash":digest(outputs),"attempt":t["attempt"]}
+        if result.get("success") is not True or result.get("qualified_receipt")!=receipt or result.get("outputs")!=outputs:raise Conflict("qualified result reproduction mismatch")

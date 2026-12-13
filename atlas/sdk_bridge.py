@@ -33,6 +33,10 @@ def build(k,token):
     def effect_receipt(handoff:str,lease:str,provider_ref:str,observation:str)->dict:
         """Record a worker observation; not independent reconciliation."""
         return identities.dispatch(token,"effect_receipt",dict(handoff=handoff,lease=lease,provider_ref=provider_ref,observation=observation))
+    @server.tool()
+    def qualified_execute(mission:str,task:str,lease:str)->dict:
+        """Execute only the prebound qualified local program on immutable inputs."""
+        return identities.dispatch(token,"qualified_execute",dict(mission=mission,task=task,lease=lease))
     return server
 
 def main():
