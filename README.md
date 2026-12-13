@@ -260,3 +260,7 @@ An evaluator may pass a persistent `PrivateCohortLedger` to `evaluate_private` t
 ## Research commons
 
 Local Campaign and GEPA settlements now atomically index both successful and negative research receipts. `research_commons_lookup` matches exact input/label/split/critical semantics regardless of case IDs or ordering; `research_commons_backfill` migrates old results in bounded batches. The registry validates source receipts on lookup and never indexes private sealed benchmarks. Negative outcomes are advisory, not a prohibition on fresh research or evidence of universal failure.
+
+## Strict research novelty admission
+
+`novelty_enable` enables an irreversible workspace policy for Campaign and GEPA. Previously reserved holdout inputs cannot enter any new split; new holdout inputs cannot have appeared in any split of an earlier consumed or reserved suite. The check occurs before optimization or budget reservation, including renamed cohorts. It uses exact input hashes, not labels or outcomes, and does not export historical holdouts to the proposer. Historical inventory is bounded; this is not semantic or external contamination detection. Other engines retain their existing cohort policies.

@@ -50,6 +50,8 @@ class GEPAResearch:
             if db.execute("SELECT 1 FROM experiment_holdout WHERE suite=?",(suite,)).fetchone():raise Conflict("holdout consumed")
             cases=f.load(db,"factory_suite",suite)["cases"]
             if len(cases)>100 or any(not isinstance(c["input"],str) or not isinstance(c["expected"],str) or len(c["input"])>1000 or len(c["expected"])>3000 for c in cases):raise ValueError("bounded text cohort")
+            from .novelty import Novelty
+            Novelty(self.k).check(db,suite,cases)
             hold=[c for c in cases if c["split"]=="holdout"]
             if budget<2*len(hold)+4*len(cases):raise ValueError("insufficient budget")
             baseline=["identity"]; regression_cases={}; fingerprint=None

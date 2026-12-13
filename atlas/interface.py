@@ -360,6 +360,9 @@ SCHEMAS.update({
 })
 OP_ONLY.update(("evaluator_mutation_audit","confidence_calibration"))
 
+SCHEMAS["novelty_enable"]=("Enable irreversible exact local research overlap admission.",{},[])
+OP_ONLY.add("novelty_enable")
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -400,6 +403,9 @@ def dispatch(k,role,name,a):
         from .research_commons import ResearchCommons
         r=ResearchCommons(k)
         return (r.lookup if name=="research_commons_lookup" else r.backfill)(actor=role,**a)
+    if name=="novelty_enable":
+        from .novelty import Novelty
+        return Novelty(k).enable(role)
     if name=="capital_preservation_plan":
         from .capital_preservation import CapitalPreservation
         return CapitalPreservation(k).plan(actor=role,**a)

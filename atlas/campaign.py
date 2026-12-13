@@ -30,6 +30,8 @@ class Campaign:
             f=Factory(self.k); f.install(db)
             cases=f.load(db,"factory_suite",suite)["cases"]
             if any(not isinstance(c["input"],str) or not isinstance(c["expected"],str) or len(c["input"])>1000 or len(c["expected"])>3000 for c in cases): raise ValueError("bounded text corpus required")
+            from .novelty import Novelty
+            Novelty(self.k).check(db,suite,cases)
             train=[c for c in cases if c["split"]=="train"]; val=[c for c in cases if c["split"]=="validation"]; hold=[c for c in cases if c["split"]=="holdout"]
             programs=list(itertools.islice((p for n in (1,2,3) for p in itertools.product(OPS,repeat=n)),max_candidates))
             def score(p,cases): return sum(transform(c["input"],p)==c["expected"] for c in cases)
