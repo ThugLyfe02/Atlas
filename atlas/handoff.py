@@ -15,6 +15,8 @@ class Handoff:
         with self.k.tx() as db:
             self.install(db)
             t=self.k._held(db,mission,task,lease,s["backend"],s["principal"])
+            from .adapter_gateway import AdapterGateway
+            AdapterGateway(self.k).guard(db,mission,s["principal"],s["backend"])
             spec=json.loads(t["spec"])
             if spec["effect"]=="read": raise Conflict("effect required")
             body=dict(mission=mission,task=task,attempt=t["attempt"],spec_hash=t["hash"],target=spec["target"],effect=spec["effect"],request_hash=request_hash,principal=s["principal"])
@@ -37,6 +39,8 @@ class Handoff:
             if digest(b)!=handoff: raise Conflict("handoff integrity")
             if b["mission"]!=s["mission"] or b["principal"]!=s["principal"]: raise Forbidden("handoff scope")
             t=self.k._held(db,b["mission"],b["task"],lease,s["backend"],s["principal"])
+            from .adapter_gateway import AdapterGateway
+            AdapterGateway(self.k).guard(db,b["mission"],s["principal"],s["backend"])
             if t["attempt"]!=b["attempt"]: raise Conflict("attempt mismatch")
             body=dict(handoff=handoff,provider_ref=provider_ref,observation=observation,trust="worker-reported")
             h=digest(body)

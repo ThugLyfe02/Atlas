@@ -276,6 +276,9 @@ SCHEMAS.update({
 })
 OP_ONLY.update(("research_runner_tick","research_quarantine"))
 
+SCHEMAS["adapter_bind"]=("Bind reviewed adapter metadata to a strict scoped mission before claims.",{"mission":{"type":"string"},"manifest":{"type":"string"},"qualification":{"type":"string"},"principal":{"type":"string"}},["mission","manifest","qualification","principal"])
+OP_ONLY.add("adapter_bind")
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -288,6 +291,9 @@ def dispatch(k,role,name,a):
     if not isinstance(a,dict): raise ValueError("arguments must be object")
     _,props,required=SCHEMAS[name]
     if set(a)-set(props) or set(required)-set(a): raise ValueError("unexpected or missing arguments")
+    if name=="adapter_bind":
+        from .adapter_gateway import AdapterGateway
+        return AdapterGateway(k).bind(**a,actor=role)
     if name=="effect_enforce":
         from .effect_policy import EffectPolicy
         return EffectPolicy(k).enable(**a,actor=role)

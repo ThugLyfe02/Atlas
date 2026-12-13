@@ -31,6 +31,8 @@ class EffectPolicy:
         spec=json.loads(task["spec"])
         if spec["effect"]=="read" or not self.enabled(db,task["mission"]):return
         if principal is None or spec.get("verify") is not True:raise Forbidden("scoped verified effect required")
+        from .adapter_gateway import AdapterGateway
+        AdapterGateway(self.k).guard(db,task["mission"],principal,task["backend"])
         Handoff(self.k).install(db)
         row=db.execute("SELECT h.id,h.body,r.body AS receipt,r.hash FROM effect_handoff h JOIN effect_receipt r ON h.id=r.id WHERE h.mission=? AND h.task=?",(task["mission"],task["id"])).fetchone()
         if not row:raise Conflict("durable provider observation required")
