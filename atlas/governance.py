@@ -46,6 +46,12 @@ class Governance:
     def dispatch(self,token,name,args):
         principal,role=self.authenticate(token)
         if not isinstance(args,dict): raise ValueError("object required")
+        if name in ("sealed_policy","sealed_retire_cohort"):
+            from .sealed_evaluation import SealedEvaluation
+            required={"minimum"} if name=="sealed_policy" else {"cohort","reason"}
+            if set(args)!=required:raise ValueError("invalid policy arguments")
+            s=SealedEvaluation(self.k)
+            return (s.configure if name=="sealed_policy" else s.retire_cohort)(token,**args)
         if name in ("sealed_register","sealed_revoke","sealed_challenge","sealed_admit"):
             from .sealed_evaluation import SealedEvaluation
             required={"sealed_register":{"public"},"sealed_revoke":{"key"},"sealed_challenge":{"nomination","key","cohort","ttl"},"sealed_admit":{"body","signature"}}[name]
@@ -122,7 +128,7 @@ class Governance:
             from .treasury import Treasury
             treasury=Treasury(self.k)
             required={"treasury_nominate":{"campaign"},"treasury_reproduce":{"nomination","suite"},"treasury_release":{"reproduction","evidence"}}[name]
-            if not required<=set(args) or set(args)- (required|({"parents","conserve"} if name=="treasury_nominate" else {"isolated"} if name=="treasury_reproduce" else {"sealed_receipt"} if name=="treasury_release" else set())): raise ValueError("invalid treasury arguments")
+            if not required<=set(args) or set(args)- (required|({"parents","conserve"} if name=="treasury_nominate" else {"isolated"} if name=="treasury_reproduce" else {"sealed_receipt","sealed_receipts"} if name=="treasury_release" else set())): raise ValueError("invalid treasury arguments")
             return {"treasury_nominate":treasury.nominate,"treasury_reproduce":treasury.reproduce,"treasury_release":treasury.release}[name](token,**args)
         t=Tribunal(self.k)
         guard=self._guard(token,principal,role)

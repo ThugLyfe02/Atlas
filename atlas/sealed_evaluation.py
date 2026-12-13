@@ -75,7 +75,11 @@ class SealedEvaluation:
         Treasury(self.k).install(db)
         db.execute("CREATE TABLE IF NOT EXISTS sealed_key(id TEXT PRIMARY KEY,public TEXT NOT NULL,reviewer TEXT NOT NULL,revoked INTEGER NOT NULL DEFAULT 0)")
         db.execute("CREATE TABLE IF NOT EXISTS sealed_challenge(id TEXT PRIMARY KEY,nomination TEXT NOT NULL UNIQUE,commitment TEXT NOT NULL UNIQUE,body TEXT NOT NULL)")
+        db.execute("CREATE TABLE IF NOT EXISTS sealed_quorum_challenge(id TEXT PRIMARY KEY,nomination TEXT NOT NULL,key TEXT NOT NULL,commitment TEXT NOT NULL UNIQUE,body TEXT NOT NULL,UNIQUE(nomination,key))")
+        db.execute("CREATE TABLE IF NOT EXISTS sealed_policy(slot INTEGER PRIMARY KEY CHECK(slot=1),minimum INTEGER NOT NULL)")
         db.execute("CREATE TABLE IF NOT EXISTS sealed_receipt(id TEXT PRIMARY KEY,challenge TEXT NOT NULL UNIQUE REFERENCES sealed_challenge(id),body TEXT NOT NULL,signature TEXT NOT NULL)")
+        db.execute("CREATE TABLE IF NOT EXISTS sealed_quorum_receipt(id TEXT PRIMARY KEY,challenge TEXT NOT NULL UNIQUE REFERENCES sealed_quorum_challenge(id),body TEXT NOT NULL,signature TEXT NOT NULL)")
+        db.execute("CREATE TABLE IF NOT EXISTS sealed_retired_commitment(id TEXT PRIMARY KEY,reason TEXT NOT NULL)")
     def register(self,token,public):
         g=Governance(self.k);p,role=g.authenticate(token)
         if role!="security":raise Forbidden("security reviewer required")
@@ -112,14 +116,22 @@ class SealedEvaluation:
             if not k or k["revoked"]:raise Conflict("key unavailable")
             t=Treasury(self.k);n=t.load(db,"treasury_nomination",nomination)
             for parent in n.get("parents",[]):t._usable(db,parent)
-            if db.execute("SELECT 1 FROM sealed_challenge WHERE nomination=? OR commitment=?",(nomination,cohort)).fetchone():raise Conflict("nomination or private cohort already reserved")
+            if db.execute("SELECT 1 FROM sealed_retired_commitment WHERE id=?",(cohort,)).fetchone():raise Conflict("private cohort retired")
+            if db.execute("SELECT 1 FROM sealed_challenge WHERE commitment=?",(cohort,)).fetchone() or db.execute("SELECT 1 FROM sealed_quorum_challenge WHERE commitment=?",(cohort,)).fetchone():raise Conflict("private cohort already reserved")
+            for table in ("sealed_challenge","sealed_quorum_challenge"):
+                for row in db.execute("SELECT body FROM "+table+" WHERE nomination=?",(nomination,)):
+                    if json.loads(row[0])["key"]==key:raise Conflict("evaluator key already challenged")
+            if db.execute("SELECT count(*) FROM sealed_quorum_challenge WHERE nomination=?",(nomination,)).fetchone()[0]>=7:raise Conflict("challenge cap")
             b={"nomination":nomination,"key":key,"commitment":cohort,"nonce":secrets.token_hex(32),"expires":self.k.clock()+ttl,"reviewer":p,"baselines":n.get("baselines",[n["baseline"]]),"candidate":n["candidate"]}
             cid=digest(b)
-            db.execute("INSERT INTO sealed_challenge VALUES (?,?,?,?)",(cid,nomination,cohort,canonical(b)))
+            if db.execute("SELECT 1 FROM sealed_challenge WHERE nomination=?",(nomination,)).fetchone():
+                db.execute("INSERT INTO sealed_quorum_challenge VALUES (?,?,?,?,?)",(cid,nomination,key,cohort,canonical(b)))
+            else:db.execute("INSERT INTO sealed_challenge VALUES (?,?,?,?)",(cid,nomination,cohort,canonical(b)))
             self.k.event(db,p,"sealed.challenge",{"id":cid,"nomination":nomination})
             return b
     def load_challenge(self,db,cid):
         row=db.execute("SELECT * FROM sealed_challenge WHERE id=?",(cid,)).fetchone()
+        if not row:row=db.execute("SELECT * FROM sealed_quorum_challenge WHERE id=?",(cid,)).fetchone()
         if not row:raise Missing("challenge absent")
         b=json.loads(row["body"])
         if digest(b)!=cid or b["nomination"]!=row["nomination"] or b["commitment"]!=row["commitment"]:raise Conflict("challenge integrity")
@@ -127,6 +139,7 @@ class SealedEvaluation:
     def validate(self,db,body,signature,check_expiry=False):
         if not isinstance(body,dict) or set(body)!={"challenge","commitment","reports"}:raise ValueError("receipt schema")
         c=self.load_challenge(db,hex64(body["challenge"]))
+        if db.execute("SELECT 1 FROM sealed_retired_commitment WHERE id=?",(c["commitment"],)).fetchone():raise Conflict("cohort retired")
         if body["commitment"]!=c["commitment"] or (check_expiry and c["expires"]<=self.k.clock()):raise Conflict("challenge unavailable")
         key=db.execute("SELECT public,revoked FROM sealed_key WHERE id=?",(c["key"],)).fetchone()
         if not key or key["revoked"]:raise Conflict("key revoked")
@@ -151,18 +164,62 @@ class SealedEvaluation:
             c,eligible=self.validate(db,body,signature,True)
             n=Treasury(self.k).load(db,"treasury_nomination",c["nomination"])
             if p in (n["proposer"],n.get("source_evaluator"),c["reviewer"]):raise Forbidden("separate evaluator required")
-            if db.execute("SELECT 1 FROM sealed_receipt WHERE challenge=?",(body["challenge"],)).fetchone():raise Conflict("challenge already consumed")
+            table="sealed_receipt" if db.execute("SELECT 1 FROM sealed_challenge WHERE id=?",(body["challenge"],)).fetchone() else "sealed_quorum_receipt"
+            if db.execute("SELECT 1 FROM "+table+" WHERE challenge=?",(body["challenge"],)).fetchone():raise Conflict("challenge already consumed")
             record={"signed":body,"evaluator":p,"eligible":eligible}
             rid=digest(record)
-            db.execute("INSERT INTO sealed_receipt VALUES (?,?,?,?)",(rid,body["challenge"],canonical(record),signature))
+            db.execute("INSERT INTO "+table+" VALUES (?,?,?,?)",(rid,body["challenge"],canonical(record),signature))
             self.k.event(db,p,"sealed.admitted",{"id":rid,"eligible":eligible})
             return {"id":rid,**record}
     def require(self,db,nomination,receipt):
         self.install(db)
         row=db.execute("SELECT body,signature,challenge FROM sealed_receipt WHERE id=?",(receipt,)).fetchone()
+        if not row:row=db.execute("SELECT body,signature,challenge FROM sealed_quorum_receipt WHERE id=?",(receipt,)).fetchone()
         if not row:raise Missing("sealed receipt absent")
         record=json.loads(row["body"])
         if digest(record)!=receipt or record["signed"]["challenge"]!=row["challenge"]:raise Conflict("sealed receipt integrity")
         c,eligible=self.validate(db,record["signed"],row["signature"])
         if c["nomination"]!=nomination or not eligible or not record["eligible"]:raise Conflict("sealed qualification failed")
         return record
+
+    def configure(self,token,minimum):
+        g=Governance(self.k);p,role=g.authenticate(token)
+        if role!="security":raise Forbidden("security reviewer required")
+        if type(minimum) is not int or not 1<=minimum<=5:raise ValueError("quorum bounds")
+        with self.k.tx() as db:
+            g._guard(token,p,role)(db);self.install(db)
+            old=self.minimum(db)
+            if minimum<old:raise Conflict("qualification policy cannot weaken")
+            db.execute("INSERT INTO sealed_policy VALUES (1,?) ON CONFLICT(slot) DO UPDATE SET minimum=excluded.minimum",(minimum,))
+            self.k.event(db,p,"sealed.policy",{"minimum":minimum})
+            return {"minimum":minimum}
+    def minimum(self,db):
+        self.install(db)
+        row=db.execute("SELECT minimum FROM sealed_policy WHERE slot=1").fetchone()
+        return row[0] if row else 0
+    def retire_cohort(self,token,cohort,reason):
+        g=Governance(self.k);p,role=g.authenticate(token)
+        if role!="security":raise Forbidden("security reviewer required")
+        hex64(cohort)
+        from .core import require_text
+        reason=require_text(reason,"reason",2000)
+        with self.k.tx() as db:
+            g._guard(token,p,role)(db);self.install(db)
+            old=db.execute("SELECT reason FROM sealed_retired_commitment WHERE id=?",(cohort,)).fetchone()
+            if old and old[0]!=reason:raise Conflict("retirement immutable")
+            if not old:
+                db.execute("INSERT INTO sealed_retired_commitment VALUES (?,?)",(cohort,reason))
+                self.k.event(db,p,"sealed.cohort_retired",{"id":cohort})
+            return {"retired":True}
+    def require_quorum(self,db,nomination,receipts,release=None):
+        minimum=self.minimum(db)
+        if not isinstance(receipts,list) or len(receipts)>8 or any(not isinstance(x,str) for x in receipts) or len(set(receipts))!=len(receipts):raise ValueError("receipt set")
+        if len(receipts)<minimum:raise Conflict("mandatory sealed quorum missing")
+        keys=set();evaluators=set()
+        for rid in receipts:
+            r=self.require(db,nomination,rid)
+            c=self.load_challenge(db,r["signed"]["challenge"])
+            if r["evaluator"]==release:raise Forbidden("separate release required")
+            if c["key"] in keys or r["evaluator"] in evaluators:raise Conflict("distinct keys and evaluator principals required")
+            keys.add(c["key"]);evaluators.add(r["evaluator"])
+        return {"required":minimum,"verified":len(receipts)}

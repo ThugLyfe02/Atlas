@@ -197,7 +197,7 @@ class Treasury:
                     db.execute("DELETE FROM treasury_pending WHERE nomination=? AND suite=?",(nomination,suite))
                     self.k.event(db,principal,"treasury.failed",{"suite":suite,"nomination":nomination})
             raise
-    def release(self,token,reproduction,evidence,sealed_receipt=None):
+    def release(self,token,reproduction,evidence,sealed_receipt=None,sealed_receipts=None):
         g=Governance(self.k); principal,role=g.authenticate(token)
         if role!="release": raise Forbidden("release only")
         if not isinstance(evidence,list) or not 1<=len(evidence)<=32 or any(not isinstance(x,str) for x in evidence): raise ValueError("evidence required")
@@ -223,11 +223,12 @@ class Treasury:
                 if sorted(n["regressions"])!=sorted(i for i,_ in historical): raise Conflict("repair regression corpus changed")
                 if not all(transform(x["input"],n["candidate"])==x["expected"] for _,x in historical): raise Conflict("regression failed")
                 b["repaired_from"]=n["repaired_from"]
-            if sealed_receipt is not None:
-                from .sealed_evaluation import SealedEvaluation
-                record=SealedEvaluation(self.k).require(db,r["nomination"],sealed_receipt)
-                if record["evaluator"]==principal:raise Forbidden("separate release required")
-                b["sealed_receipt"]=sealed_receipt
+            from .sealed_evaluation import SealedEvaluation
+            if sealed_receipt is not None and sealed_receipts is not None:raise ValueError("choose one receipt form")
+            receipts=sealed_receipts if sealed_receipts is not None else ([sealed_receipt] if sealed_receipt is not None else [])
+            SealedEvaluation(self.k).require_quorum(db,r["nomination"],receipts,principal)
+            if sealed_receipt is not None:b["sealed_receipt"]=sealed_receipt
+            if sealed_receipts is not None:b["sealed_receipts"]=sorted(receipts)
             aid=digest(b)
             old=db.execute("SELECT id FROM treasury_release WHERE reproduction=?",(reproduction,)).fetchone()
             if old:
@@ -246,9 +247,9 @@ class Treasury:
         if not all(c.check(db,x,self.k.clock())["usable"] for x in b["evidence"]): raise Conflict("evidence unavailable")
         if b["program"]!=n["candidate"] or not r["report"]["superiority_signal"]: raise Conflict("qualification mismatch")
         if b.get("parents",[])!=n.get("parents",[]): raise Conflict("lineage mismatch")
-        if b.get("sealed_receipt"):
-            from .sealed_evaluation import SealedEvaluation
-            SealedEvaluation(self.k).require(db,r["nomination"],b["sealed_receipt"])
+        from .sealed_evaluation import SealedEvaluation
+        receipts=b.get("sealed_receipts",[b["sealed_receipt"]] if b.get("sealed_receipt") else [])
+        SealedEvaluation(self.k).require_quorum(db,r["nomination"],receipts,b["release_principal"])
         if n.get("conserve"):
             from .conservation import check
             sources=n.get("parents",[])+([n["repaired_from"]] if n.get("repaired_from") else [])

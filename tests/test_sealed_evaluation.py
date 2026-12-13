@@ -52,3 +52,32 @@ class SealedEvaluationTests(unittest.TestCase):
                 self.assertNotIn("SECRET",db.execute("SELECT body FROM sealed_receipt").fetchone()[0])
             s.revoke(security,kid)
             with self.assertRaises(Conflict):self.t.recall(asset,"operator")
+
+    def test_mandatory_quorum_and_retirement(self):
+        import subprocess
+        from pathlib import Path
+        from atlas.sealed_evaluation import SealedEvaluation,commitment,evaluate_private
+        g=Governance(self.k);security=g.issue("security","security",600,"operator");e2=g.issue("e2","evaluator",600,"operator")
+        s=SealedEvaluation(self.k)
+        c=Campaign(self.k).run(self.suite(300),["identity"],50,"operator")
+        n=self.t.nominate(self.p,c["id"]);r=self.t.reproduce(self.e,n,self.suite(400))
+        ev=Cortex(self.k).add("quorum fixture","fixture",[],600,"operator")["id"]
+        s.configure(security,2)
+        with self.assertRaises(Conflict):s.configure(security,1)
+        with self.assertRaises(Conflict):self.t.release(self.r,r["id"],[ev])
+        receipts=[];cohorts=[]
+        with tempfile.TemporaryDirectory() as d:
+            for j,e in enumerate((self.e,e2)):
+                key=Path(d)/("private"+str(j)+".pem")
+                subprocess.run(["openssl","genpkey","-algorithm","ED25519","-out",str(key)],check=True,capture_output=True)
+                public=subprocess.check_output(["openssl","pkey","-in",str(key),"-pubout"],text=True)
+                kid=s.register(security,public)
+                private=[dict(id="p"+str(i),input="  SECRET "+str(j*100+i)+"  ",expected="secret "+str(j*100+i),critical=i==19) for i in range(20)]
+                salt="a"*64;cohort=commitment(private,salt);cohorts.append(cohort)
+                challenge=s.challenge(security,n,kid,cohort,300)
+                receipts.append(s.admit(e,**evaluate_private(challenge,private,salt,key))["id"])
+            with self.assertRaises(Conflict):self.t.release(self.r,r["id"],[ev],sealed_receipts=receipts[:1])
+            asset=self.t.release(self.r,r["id"],[ev],sealed_receipts=receipts)
+            self.assertEqual(self.t.recall(asset,"operator")["sealed_receipts"],sorted(receipts))
+            s.retire_cohort(security,cohorts[0],"exposed fixture")
+            with self.assertRaises(Conflict):self.t.recall(asset,"operator")
