@@ -462,6 +462,9 @@ OP_ONLY.add("witness_quorum_accept")
 SCHEMAS["capability_frontier_select"]=("Inspect an eligible measured capability selection without changing mission bindings.",{"report":{"type":"string"}},["report"])
 OP_ONLY.add("capability_frontier_select")
 
+SCHEMAS["allocation_trial_report"]=("Report all matched allocation trials, including incomplete outcomes.",{},[])
+OP_ONLY.add("allocation_trial_report")
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -600,6 +603,9 @@ def dispatch(k,role,name,a):
     if name=="effect_enforce":
         from .effect_policy import EffectPolicy
         return EffectPolicy(k).enable(**a,actor=role)
+    if name=="allocation_trial_report":
+        from .allocation_trial import AllocationTrial
+        return AllocationTrial(k).report(role)
     if name=="predictor_selection_status":
         from .predictor_qualification import PredictorQualification
         return PredictorQualification(k).status(actor=role,**a)

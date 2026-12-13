@@ -63,3 +63,14 @@ class AllocationTrialTests(unittest.TestCase):
                 self.assertEqual(score["arms"]["predictive"]["failed_cap"],310)
                 self.assertEqual(score["delivery_difference"],-1)
                 self.assertEqual(a.score(e,trial),score)
+                with self.assertRaises(Forbidden):a.audit(e,trial)
+                audit=a.audit(e2,trial)
+                self.assertTrue(audit["reproduced"])
+                self.assertEqual(a.audit(e2,trial),audit)
+                report=a.report("operator")["groups"][0]
+                self.assertTrue(report["complete"])
+                self.assertEqual(report["losing_trials"],1)
+                self.assertEqual(report["arms"]["predictive"]["failed_cap"],310)
+                self.assertEqual(report["arms"]["reference"]["opportunities"],2)
+                # The replay must ignore later events, including its own audit.
+                self.assertEqual(a.score(e,trial),score)
