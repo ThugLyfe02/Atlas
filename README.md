@@ -224,3 +224,7 @@ Run `python -m atlas.research_runner --db state/atlas.db --ticks 100 --limit 20 
 ## Process-separated Treasury cross-check
 
 Evaluator operation `treasury_reproduce` optionally accepts `isolated: true`. The trusted local Python executable starts a separate interpreter with isolated import settings, a minimal environment, bounded input and timeout, and only frozen text cases and allowlisted programs. The parent verifies the request fingerprint and response schema and compares results against its own evaluation, including linked-component baselines. Disagreement rejects qualification. This is a same-host differential execution check, not a sandbox, private evaluator service, or independently controlled host. The bounded subprocess runs within the reproduction transaction; production concurrent-load qualification remains necessary.
+
+## Concurrent kernel qualification
+
+The 1,000-workflow campaign exposed SQLite writer starvation. Kernel transactions now use a shared per-database in-process writer lock, a bounded cross-process busy timeout, WAL without repeated mode changes, atomic schema installation, and status/expiry indexes. Reconciliation skips tasks with no evidence or dependency edges for those specific scans. The qualification workflow runs on pushes as well as PRs and emits failure JSON rather than an empty artifact on exceptions. This remains a single-host SQLite architecture, not a distributed throughput guarantee.

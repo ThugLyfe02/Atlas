@@ -6,6 +6,7 @@ import re
 import secrets
 import sqlite3
 import time
+import threading
 from pathlib import Path
 
 ROUTES = {"engineering": "infinitary", "research": "rakazo", "operations": "rakazo", "review": "infinitary"}
@@ -80,22 +81,44 @@ CREATE TABLE IF NOT EXISTS mission_budget(mission TEXT PRIMARY KEY REFERENCES mi
 CREATE TABLE IF NOT EXISTS fact(id TEXT PRIMARY KEY, subject TEXT NOT NULL, predicate TEXT NOT NULL, value TEXT NOT NULL, source TEXT NOT NULL, recorded REAL NOT NULL, valid_from REAL NOT NULL, supersedes TEXT REFERENCES fact(id));
 '''
 
+_WRITER_LOCKS={}
+_WRITER_LOCKS_GUARD=threading.Lock()
+
+def writer_lock(path):
+    key=str(Path(path).resolve())
+    with _WRITER_LOCKS_GUARD:
+        return _WRITER_LOCKS.setdefault(key,threading.RLock())
+
 class Kernel:
     def __init__(self,path,clock=time.time):
         self.path=str(path); self.clock=clock
         Path(path).parent.mkdir(parents=True,exist_ok=True)
-        with self.tx() as db: db.executescript(SCHEMA)
+        with self.tx() as db:
+            for statement in SCHEMA.split(";"):
+                if statement.strip():db.execute(statement)
+            db.execute("CREATE INDEX IF NOT EXISTS task_status_backend ON task(status,backend,mission,id)")
+            db.execute("CREATE INDEX IF NOT EXISTS task_expiry ON task(status,expiry)")
+            db.execute("CREATE INDEX IF NOT EXISTS mission_created ON mission(created,id)")
     @contextlib.contextmanager
     def tx(self):
-        db=sqlite3.connect(self.path,timeout=10,isolation_level=None); db.row_factory=sqlite3.Row
-        try:
-            db.execute("PRAGMA foreign_keys=ON"); db.execute("PRAGMA journal_mode=WAL"); db.execute("PRAGMA synchronous=FULL"); db.execute("BEGIN IMMEDIATE")
-            yield db
-            if db.in_transaction: db.commit()
-        except BaseException:
-            if db.in_transaction: db.rollback()
-            raise
-        finally: db.close()
+        # SQLite allows one writer. Serialize same-process writers fairly enough
+        # to avoid continuous lock reacquisition starving other worker threads.
+        # Cross-process contention is bounded by SQLite's busy timeout.
+        with writer_lock(self.path):
+            db=sqlite3.connect(self.path,timeout=60,isolation_level=None); db.row_factory=sqlite3.Row
+            try:
+                db.execute("PRAGMA busy_timeout=60000")
+                db.execute("PRAGMA foreign_keys=ON")
+                if db.execute("PRAGMA journal_mode").fetchone()[0].lower()!="wal":
+                    db.execute("PRAGMA journal_mode=WAL")
+                db.execute("PRAGMA synchronous=FULL")
+                db.execute("BEGIN IMMEDIATE")
+                yield db
+                if db.in_transaction: db.commit()
+            except BaseException:
+                if db.in_transaction: db.rollback()
+                raise
+            finally: db.close()
     def event(self,db,actor,kind,payload):
         prev=db.execute("SELECT hash FROM event ORDER BY seq DESC LIMIT 1").fetchone(); prev=prev[0] if prev else "0"*64
         ts=float(self.clock()); data=dict(ts=ts,actor=actor,kind=kind,payload=payload,prev=prev)
@@ -147,7 +170,7 @@ class Kernel:
             status=decision(policy,s["effect"],t["attempt"],evidence_valid)
             db.execute("UPDATE task SET status=?,lease=NULL,expiry=NULL WHERE mission=? AND id=?",(status,t["mission"],t["id"]))
             self.event(db,"kernel","lease.expired",{"mission":t["mission"],"task":t["id"],"status":status,"attempt":t["attempt"],"effect":s["effect"],"evidence_valid":evidence_valid,"policy_id":active["id"],"policy_generation":active["generation"]})
-        for t in db.execute("SELECT * FROM task WHERE status IN ('queued','approval','running','verification')").fetchall():
+        for t in db.execute("SELECT * FROM task WHERE status IN ('queued','approval','running','verification') AND json_array_length(json_extract(spec,'$.evidence_nodes'))>0").fetchall():
             spec=json.loads(t["spec"])
             if any(not cortex.check(db,n,now)["usable"] for n in spec.get("evidence_nodes",[])):
                 status="uncertain" if t["status"] in ("running","verification") and spec["effect"]!="read" else "blocked"
@@ -155,7 +178,7 @@ class Kernel:
                 self.event(db,"kernel","task.evidence_invalidated",{"mission":t["mission"],"task":t["id"],"status":status})
         while True:
             changed=False
-            for t in db.execute("SELECT * FROM task WHERE status IN ('queued','approval')").fetchall():
+            for t in db.execute("SELECT * FROM task WHERE status IN ('queued','approval') AND json_array_length(json_extract(spec,'$.depends_on'))>0").fetchall():
                 deps=json.loads(t["spec"])["depends_on"]
                 if any(self.task(db,t["mission"],d)["status"] in TERMINAL-{"done"} for d in deps):
                     db.execute("UPDATE task SET status='blocked' WHERE mission=? AND id=?",(t["mission"],t["id"]))

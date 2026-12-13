@@ -42,4 +42,8 @@ def run(count=1000,workers=4):
         return {"requested":count,"workers":workers,"completed":len(completed),"elapsed_seconds":elapsed,"workflows_per_second":count/elapsed,"checks":checks,"passed":all(checks.values()),"scope":"synthetic local read-only workflows; not distributed or external production qualification"}
 if __name__=="__main__":
     p=argparse.ArgumentParser();p.add_argument("--count",type=int,default=1000);p.add_argument("--workers",type=int,default=4);a=p.parse_args()
-    result=run(a.count,a.workers);print(json.dumps(result,sort_keys=True));raise SystemExit(0 if result["passed"] else 1)
+    try:
+        result=run(a.count,a.workers)
+    except Exception as exc:
+        result={"requested":a.count,"workers":a.workers,"passed":False,"error_type":type(exc).__name__,"error":str(exc),"scope":"synthetic local qualification"}
+    print(json.dumps(result,sort_keys=True));raise SystemExit(0 if result["passed"] else 1)
