@@ -385,6 +385,12 @@ SCHEMAS.update({
 })
 OP_ONLY.update(("package_resolve","package_compile","package_inspect"))
 
+SCHEMAS.update({
+ "pipeline_optimize":("Create a conservative stage-preserving optimized plan.",{"plan":{"type":"string"}},["plan"]),
+ "pipeline_differential":("Compare stage fingerprints and final outputs on bounded inputs.",{"baseline":{"type":"string"},"candidate":{"type":"string"},"inputs":{"type":"array"}},["baseline","candidate","inputs"])
+})
+OP_ONLY.update(("pipeline_optimize","pipeline_differential"))
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -400,6 +406,10 @@ def dispatch(k,role,name,a):
     if name in ("evaluator_mutation_audit","confidence_calibration"):
         from .evaluator_assurance import mutation_audit,calibration
         return mutation_audit() if name=="evaluator_mutation_audit" else calibration(**a)
+    if name in ("pipeline_optimize","pipeline_differential"):
+        from .pipeline_optimizer import PipelineOptimizer
+        p=PipelineOptimizer(k)
+        return (p.create if name=="pipeline_optimize" else p.differential)(actor=role,**a)
     if name in ("package_resolve","package_compile","package_inspect"):
         from .intelligence_packages import IntelligencePackages
         p=IntelligencePackages(k)

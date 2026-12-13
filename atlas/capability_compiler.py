@@ -45,6 +45,16 @@ class CapabilityCompiler:
         for p in b["components"]:
             if q.snapshot(db,p["asset"],p["benchmark"],p["minimum_correct_bps"])!=p:raise Conflict("component qualification changed")
             programs.append(Treasury(self.k)._usable(db,p["asset"])[0]["program"])
+        if "optimization" in b:
+            from .pipeline_optimizer import rewrite
+            o=b["optimization"]
+            if set(o)!={"source","rule","programs"} or o["rule"]!="identity-strip-v1":raise Conflict("unsupported optimization")
+            source=db.execute("SELECT body FROM compiled_plan WHERE id=?",(o["source"],)).fetchone()
+            if not source:raise Missing("optimization source absent")
+            original=json.loads(source[0])
+            if digest(original)!=o["source"] or "optimization" in original or original!={k:v for k,v in b.items() if k!="optimization"}:raise Conflict("optimization source mismatch")
+            if o["programs"]!=rewrite(programs):raise Conflict("optimization rewrite mismatch")
+            programs=o["programs"]
         return b,programs
     @staticmethod
     def apply(programs,value):

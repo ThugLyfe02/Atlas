@@ -2,6 +2,9 @@
 from .core import digest,Forbidden
 from .lab import verified_events
 GATES={
+ "package_supply_chain":("package.published","package.resolved","package.revoked"),
+ "compiled_mission":("compiled.qualified","compiled.bound","compiled.task_executed"),
+ "pipeline_optimization":("compiled.optimized",),
  "qualified_execution":("qualification.locked","qualified.input_bound","qualified.executed"),
  "reproducibility_audit":("competence.audited",),
  "competence_measurement":("competence.measured",),
