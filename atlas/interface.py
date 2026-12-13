@@ -218,6 +218,12 @@ SCHEMAS.update({
 })
 OP_ONLY.update(("dependency_impact","research_allocate"))
 
+SCHEMAS.update({
+ "institutional_replay":("Replay local mission claim history and shadow recovery decisions.",{"mission":{"type":"string"},"policy":{"type":"object"}},["mission","policy"]),
+ "disagreement_analyze":("Analyze matched correctness and joint errors.",{"cases":{"type":"array"},"agents":{"type":"object"}},["cases","agents"])
+})
+OP_ONLY.update(("institutional_replay","disagreement_analyze"))
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -230,6 +236,12 @@ def dispatch(k,role,name,a):
     if not isinstance(a,dict): raise ValueError("arguments must be object")
     _,props,required=SCHEMAS[name]
     if set(a)-set(props) or set(required)-set(a): raise ValueError("unexpected or missing arguments")
+    if name=="institutional_replay":
+        from .institutional_replay import replay
+        return replay(k,actor=role,**a)
+    if name=="disagreement_analyze":
+        from .disagreement import analyze
+        return analyze(**a)
     if name=="dependency_impact":
         from .dependency_intelligence import impact
         return impact(k,actor=role,**a)
