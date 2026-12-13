@@ -50,7 +50,8 @@ def optimize_local(cases,budget,model_proposer=None,baseline=None,regressions=No
 
 class GEPAResearch:
     def __init__(self,k):self.k=k
-    def run(self,suite,budget,actor,model_backed=False,parent=None,adaptive=False,methodology_slot=None):
+    def run(self,suite,budget,actor,model_backed=False,parent=None,adaptive=False,methodology_slot=None,allocation=None):
+        if allocation is not None and methodology_slot is None:raise ValueError("allocation requires governed methodology")
         if methodology_slot is not None and (model_backed or adaptive or parent is not None):raise ValueError("qualified methodology requires unmodified root search")
         if type(adaptive) is not bool or (adaptive and model_backed):raise ValueError("choose one proposal mode")
         if actor!="operator":raise Forbidden("operator only")
@@ -72,6 +73,9 @@ class GEPAResearch:
                 from .methodology_selection import MethodologySelection
                 selection=MethodologySelection(self.k).admission(db,methodology_slot,cases,budget)
                 adaptive=True
+            if allocation is not None:
+                from .methodology_allocation import MethodologyAllocation
+                MethodologyAllocation(self.k).bind(db,allocation,suite,selection,budget)
             hold=[c for c in cases if c["split"]=="holdout"]
             if budget<2*len(hold)+4*len(cases):raise ValueError("insufficient budget")
             baseline=["identity"]; regression_cases={}; fingerprint=None
@@ -88,6 +92,7 @@ class GEPAResearch:
                 if {digest(c["input"]) for c in cases}&{digest(c["input"]) for c in regression_cases.values()}:raise Conflict("historical regression overlap")
                 history=Antibody(self.k);history.install(db);history.exclude(db,parent,suite,[])
             reservation={"reservation":secrets.token_hex(32),"scope":"GEPA reserved holdout","parent":parent,"regression_corpus":fingerprint}
+            if allocation is not None:reservation["allocation"]=allocation
             from .research_admission import ResearchAdmission
             ResearchAdmission(self.k).reserve(db,reservation["reservation"],budget)
             db.execute("INSERT INTO experiment_holdout VALUES (?,?)",(suite,canonical(reservation)))
@@ -110,6 +115,7 @@ class GEPAResearch:
             if type(calls) is not int or not 0<=calls<=budget-2*len(hold):raise Conflict("metric budget violated")
             rows=[dict(id=c["id"],baseline=transform(c["input"],baseline)==c["expected"],candidate=transform(c["input"],candidate)==c["expected"],baseline_cost=len(baseline),candidate_cost=len(candidate),critical=c["critical"]) for c in hold]
             body={"suite":suite,"baseline":baseline,"candidate":candidate,"metric_calls":calls+2*len(hold),"budget":budget,"report":paired_gain(rows),"scope":"real GEPA engine with deterministic proposal callback and local transforms","deployment_authorized":False}
+            if allocation is not None:body["allocation"]=allocation
             if selection is not None:body["methodology_selection"]=selection
             if adaptive:body.update(methodology="visible-trace-one-edit-v1",scope="GEPA bounded adaptive local search including proposal evaluation calls")
             if proposer:

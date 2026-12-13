@@ -154,7 +154,7 @@ SCHEMAS["treasury_export"]=("Export redacted qualified local program receipt.",{
 SCHEMAS["research_compare"]=("Compare two bounded search methods under matched evaluation-call budgets.",{"suite":{"type":"string"},"cap":{"type":"integer"}},["suite","cap"])
 OP_ONLY.update({"treasury_export","research_compare"})
 
-SCHEMAS["gepa_run"]=("Run optional GEPA local research under a bounded metric-call budget.",{"suite":{"type":"string"},"budget":{"type":"integer"},"model_backed":{"type":"boolean"},"parent":{"type":"string"},"adaptive":{"type":"boolean"},"methodology_slot":{"type":"string"}},["suite","budget"])
+SCHEMAS["gepa_run"]=("Run optional GEPA local research under a bounded metric-call budget.",{"suite":{"type":"string"},"budget":{"type":"integer"},"model_backed":{"type":"boolean"},"parent":{"type":"string"},"adaptive":{"type":"boolean"},"methodology_slot":{"type":"string"},"allocation":{"type":"string"}},["suite","budget"])
 OP_ONLY.add("gepa_run")
 
 SCHEMAS.update({
@@ -409,6 +409,12 @@ OP_ONLY.update(("pipeline_cache_execute","pipeline_cache_purge"))
 SCHEMAS["methodology_yield"]=("Measure historical methodology derivation, qualified assets and observed reuse.",{},[])
 OP_ONLY.add("methodology_yield")
 
+SCHEMAS.update({
+ "methodology_allocate":("Plan research using conservative observed campaign conversion.",{"options":{"type":"array"},"budget":{"type":"integer"},"risk_cap":{"type":"integer"}},["options","budget","risk_cap"]),
+ "methodology_allocation_observe":("Observe actual execution of an immutable research allocation.",{"plan":{"type":"string"}},["plan"])
+})
+OP_ONLY.update(("methodology_allocate","methodology_allocation_observe"))
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -521,6 +527,10 @@ def dispatch(k,role,name,a):
     if name=="effect_enforce":
         from .effect_policy import EffectPolicy
         return EffectPolicy(k).enable(**a,actor=role)
+    if name in ("methodology_allocate","methodology_allocation_observe"):
+        from .methodology_allocation import MethodologyAllocation
+        m=MethodologyAllocation(k)
+        return (m.plan if name=="methodology_allocate" else m.observe)(actor=role,**a)
     if name=="methodology_yield":
         from .methodology_yield import report
         return report(k,role)

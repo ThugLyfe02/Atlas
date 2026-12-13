@@ -60,6 +60,16 @@ class MethodologyRegistryTests(unittest.TestCase):
             self.assertEqual(y["observed_direct_invocations"],2)
             self.assertEqual(y["evaluation_calls"],70)
             self.assertEqual(y["successful_reproductions"],1)
+            from atlas.methodology_allocation import MethodologyAllocation
+            a=MethodologyAllocation(k)
+            upcoming=f.freeze([dict(id="c"+str(i),input="z a "+str(i+2900),expected=str(i+2900)+" a z",critical=i==19,split="train" if i<5 else "validation" if i<10 else "holdout") for i in range(20)],"operator")
+            allocation=a.plan([dict(suite=upcoming,slot="research",budget=310,risk=1,value=100)],310,1,"operator")
+            self.assertEqual(allocation["selected"],[upcoming])
+            self.assertEqual(allocation["options"][0]["historical"]["released"],1)
+            with patch("atlas.gepa_runtime.optimize_local",side_effect=optimize):
+                result=GEPAResearch(k).run(upcoming,310,"operator",methodology_slot="research",allocation=allocation["id"])
+            self.assertEqual(result["allocation"],allocation["id"])
+            self.assertEqual(a.observe(allocation["id"],"operator")["completed_evaluation_calls"],70)
             selection.revoke(s,release["id"])
             self.assertFalse(report(k,"operator")["methodologies"][0]["methodology_currently_qualified"])
             self.assertEqual(treasury.recall(asset,"operator")["id"],asset)
