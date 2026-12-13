@@ -137,6 +137,13 @@ SCHEMAS.update({
 })
 OP_ONLY.update(n for n in SCHEMAS if n.startswith("institution_"))
 
+SCHEMAS.update({
+ "treasury_inventory":("Inspect reproduced local intellectual assets.",{},[]),
+ "treasury_recall":("Recall a currently usable reproduced asset.",{"asset":{"type":"string"}},["asset"]),
+ "treasury_revoke":("Revoke a reproduced asset.",{"asset":{"type":"string"}},["asset"]),
+})
+OP_ONLY.update(n for n in SCHEMAS if n.startswith("treasury_"))
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -149,6 +156,10 @@ def dispatch(k,role,name,a):
     if not isinstance(a,dict): raise ValueError("arguments must be object")
     _,props,required=SCHEMAS[name]
     if set(a)-set(props) or set(required)-set(a): raise ValueError("unexpected or missing arguments")
+    if name.startswith("treasury_"):
+        from .treasury import Treasury
+        t=Treasury(k)
+        return {"treasury_inventory":t.inventory,"treasury_recall":t.recall,"treasury_revoke":t.revoke}[name](**a,actor=role)
     if name.startswith("institution_"):
         from .institution import Institution
         i=Institution(k)

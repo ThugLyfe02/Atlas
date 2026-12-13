@@ -46,6 +46,12 @@ class Governance:
     def dispatch(self,token,name,args):
         principal,role=self.authenticate(token)
         if not isinstance(args,dict): raise ValueError("object required")
+        if name in ("treasury_nominate","treasury_reproduce","treasury_release"):
+            from .treasury import Treasury
+            treasury=Treasury(self.k)
+            required={"treasury_nominate":{"campaign"},"treasury_reproduce":{"nomination","suite"},"treasury_release":{"reproduction","evidence"}}[name]
+            if set(args)!=required: raise ValueError("invalid treasury arguments")
+            return {"treasury_nominate":treasury.nominate,"treasury_reproduce":treasury.reproduce,"treasury_release":treasury.release}[name](token,**args)
         t=Tribunal(self.k)
         guard=self._guard(token,principal,role)
         if role=="proposer" and name=="propose" and set(args)=={"artifact_hash","suite_hash","slot"}:

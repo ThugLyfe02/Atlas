@@ -91,6 +91,20 @@ class Treasury:
             c=Cortex(self.k);c.install(db)
             if not all(c.check(db,x,self.k.clock())["usable"] for x in b["evidence"]): raise Conflict("evidence unavailable")
             return {"id":asset,**b,"qualification":r["report"],"scope":r["scope"]}
+    def inventory(self,actor):
+        if actor!="operator": raise Forbidden("operator only")
+        with self.k.tx() as db:
+            self.install(db)
+            c=Cortex(self.k);c.install(db)
+            out=[]
+            for row in db.execute("SELECT id FROM treasury_release ORDER BY rowid DESC LIMIT 100"):
+                aid=row["id"];b=self.load(db,"treasury_release",aid)
+                r=self.load(db,"treasury_reproduction",b["reproduction"])
+                n=self.load(db,"treasury_nomination",r["nomination"])
+                revoked=bool(db.execute("SELECT 1 FROM treasury_revoked WHERE id=?",(aid,)).fetchone())
+                usable=not revoked and all(c.check(db,x,self.k.clock())["usable"] for x in b["evidence"])
+                out.append({"id":aid,"campaign":n["campaign"],"usable":usable,"program":b["program"],"qualification":r["report"],"scope":r["scope"]})
+            return out
     def revoke(self,asset,actor):
         if actor!="operator": raise Forbidden("operator only")
         with self.k.tx() as db:
