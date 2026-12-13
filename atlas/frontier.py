@@ -49,6 +49,8 @@ class Frontier:
             for sid in prior:
                 old=f.load(db,"factory_suite",sid)["cases"]
                 if inputs & {digest(c["input"]) for c in old}: raise Conflict("cohort overlap")
+            from .novelty import Novelty
+            Novelty(self.k).check(db,suite,new)
             hold=[c for c in new if c["split"]=="holdout"]
             rows=[dict(id=c["id"],baseline=transform(c["input"],n["baseline"])==c["expected"],candidate=transform(c["input"],b["program"])==c["expected"],baseline_cost=len(n["baseline"]),candidate_cost=len(b["program"]),critical=c["critical"]) for c in hold]
             report=paired_gain(rows)

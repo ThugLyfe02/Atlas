@@ -65,7 +65,10 @@ class Factory:
             self.install(db)
             for g in (baseline,candidate): self.load(db,"factory_genome",g)
             if baseline==candidate: raise ValueError("distinct candidates required")
-            cases=[c for c in self.load(db,"factory_suite",suite)["cases"] if c["split"]=="holdout"]
+            all_cases=self.load(db,"factory_suite",suite)["cases"]
+            from .novelty import Novelty
+            Novelty(self.k).check(db,suite,all_cases)
+            cases=[c for c in all_cases if c["split"]=="holdout"]
             ids={c["id"] for c in cases}
             if set(baseline_outputs)!=ids or set(candidate_outputs)!=ids: raise ValueError("matched holdout required")
             wins=losses=0; critical=[]

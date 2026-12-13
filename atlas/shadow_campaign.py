@@ -40,6 +40,8 @@ class ShadowCampaign:
             body=dict(baseline=baseline,candidate=candidate,suite=suite,proposer=p,ancestors=sorted(ancestors),authority="none")
             key=digest(body)
             if db.execute("SELECT 1 FROM shadow_plan WHERE id=?",(key,)).fetchone():return key
+            from .novelty import Novelty
+            Novelty(self.k).check(db,suite,cases)
             if db.execute("SELECT 1 FROM experiment_holdout WHERE suite=?",(suite,)).fetchone():raise Conflict("holdout consumed")
             if db.execute("SELECT 1 FROM shadow_plan WHERE suite=?",(suite,)).fetchone():raise Conflict("suite reserved")
             if any(db.execute("SELECT 1 FROM shadow_input WHERE fingerprint=?",(x,)).fetchone() for x in inputs):raise Conflict("shadow input overlap")

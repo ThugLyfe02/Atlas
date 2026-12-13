@@ -37,6 +37,8 @@ class MetaScience:
                     prior.update(x[0] for x in db.execute("SELECT suite FROM reuse_trial WHERE asset=?",(ancestor,)))
                 for sid in prior:
                     if inputs & {digest(c["input"]) for c in f.load(db,"factory_suite",sid)["cases"]}: raise Conflict("cohort overlap")
+            from .novelty import Novelty
+            Novelty(self.k).check(db,suite,cases)
             hold=[c for c in cases if c["split"]=="holdout"]
             program=b["program"]
             full=[transform(c["input"],program)==c["expected"] for c in hold]

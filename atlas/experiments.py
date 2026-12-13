@@ -28,6 +28,8 @@ class Experiments:
             if any(not isinstance(c["input"],str) or not isinstance(c["expected"],str) or len(c["input"])>10000 or len(c["expected"])>30000 for c in cases): raise ValueError("text-only suite")
             db.execute("CREATE TABLE IF NOT EXISTS experiment_holdout(suite TEXT PRIMARY KEY, report TEXT NOT NULL)")
             if db.execute("SELECT 1 FROM experiment_holdout WHERE suite=?",(suite,)).fetchone(): raise Conflict("holdout already consumed")
+            from .novelty import Novelty
+            Novelty(self.k).check(db,suite,cases)
             train=[c for c in cases if c["split"]=="train"]; val=[c for c in cases if c["split"]=="validation"]; hold=[c for c in cases if c["split"]=="holdout"]
             def score(program,rows): return sum(transform(c["input"],program)==c["expected"] for c in rows)
             programs=list(itertools.islice((p for n in (1,2,3) for p in itertools.product(OPS,repeat=n)),max_candidates))

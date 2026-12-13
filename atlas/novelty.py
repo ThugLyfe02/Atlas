@@ -19,10 +19,20 @@ class Novelty:
             self.install(db)
             if db.execute("INSERT OR IGNORE INTO novelty_policy VALUES (1)").rowcount:self.k.event(db,actor,"novelty.enabled",{})
             return {"enabled":True}
-    def check(self,db,suite,cases):
+    def check(self,db,suite,cases,plan=None):
         self.install(db)
-        if not db.execute("SELECT 1 FROM novelty_policy").fetchone():return
         inputs={digest(c["input"]) for c in cases}
+        # Always protect preregistered cohorts, even before optional novelty policy activation.
+        if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='methodology_plan_suite'").fetchone():
+            pending=db.execute("SELECT suite,plan FROM methodology_plan_suite ORDER BY suite LIMIT 10001").fetchall()
+            if len(pending)>10000:raise Conflict("preregistration history exceeds bound")
+            for row in pending:
+                if row["suite"]==suite:
+                    if plan!=row["plan"]:raise Conflict("suite reserved for independent methodology plan")
+                    continue
+                prior=Factory(self.k).load(db,"factory_suite",row["suite"])["cases"]
+                if inputs & {digest(c["input"]) for c in prior}:raise Conflict("preregistered methodology input overlap")
+        if not db.execute("SELECT 1 FROM novelty_policy").fetchone():return
         rows=db.execute("SELECT suite FROM experiment_holdout WHERE suite!=? ORDER BY suite LIMIT 10001",(suite,)).fetchall()
         if len(rows)>10000:raise Conflict("novelty history exceeds bound")
         f=Factory(self.k)

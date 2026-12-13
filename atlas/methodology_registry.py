@@ -21,8 +21,10 @@ class MethodologyRegistry:
     def __init__(self,k):self.k=k
     def install(self,db):
         Factory(self.k).install(db);Campaign(self.k).install(db)
+        db.execute("CREATE TABLE IF NOT EXISTS methodology_trial(id TEXT PRIMARY KEY,suite TEXT UNIQUE NOT NULL,body TEXT NOT NULL)")
         db.execute("CREATE TABLE IF NOT EXISTS methodology_plan(id TEXT PRIMARY KEY,body TEXT NOT NULL)")
         db.execute("CREATE TABLE IF NOT EXISTS methodology_plan_suite(suite TEXT PRIMARY KEY,plan TEXT NOT NULL REFERENCES methodology_plan(id))")
+        db.execute("""CREATE TRIGGER IF NOT EXISTS methodology_holdout_guard BEFORE INSERT ON experiment_holdout WHEN EXISTS(SELECT 1 FROM methodology_plan_suite WHERE suite=NEW.suite) AND NOT EXISTS(SELECT 1 FROM methodology_plan_suite WHERE suite=NEW.suite AND plan=json_extract(NEW.report,'$.plan') AND json_extract(NEW.report,'$.scope')='Methodology reserved holdout') BEGIN SELECT RAISE(ABORT,'preregistered methodology cohort'); END""")
         db.execute("CREATE TABLE IF NOT EXISTS methodology_qualification(id TEXT PRIMARY KEY,plan TEXT UNIQUE NOT NULL,body TEXT NOT NULL)")
         db.execute("CREATE TABLE IF NOT EXISTS methodology_release(id TEXT PRIMARY KEY,qualification TEXT UNIQUE NOT NULL,body TEXT NOT NULL)")
     def load(self,db,table,key):

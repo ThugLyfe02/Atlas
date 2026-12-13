@@ -31,6 +31,8 @@ class CompetenceBenchmark:
             inputs={digest(x["input"]) for x in cases}
             for row in db.execute("SELECT s.id FROM factory_suite s JOIN experiment_holdout h ON s.id=h.suite"):
                 if inputs & {digest(x["input"]) for x in f.load(db,"factory_suite",row[0])["cases"]}:raise Conflict("prior exact input overlap")
+            from .novelty import Novelty
+            Novelty(self.k).check(db,suite,cases)
             hold=[x for x in cases if x["split"]=="holdout"]
             if len(hold)<10:raise ValueError("at least ten holdout cases")
             rows=[];cpu=[0,0];correct=[0,0]

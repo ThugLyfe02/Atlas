@@ -39,6 +39,8 @@ class Reuse:
             program=b["program"]
             candidates=sorted({tuple(program[i] for i in ix) for size in range(1,len(program)) for ix in itertools.combinations(range(len(program)),size)},key=lambda p:(len(p),p))
             if not candidates:raise Conflict("no shorter subsequence")
+            from .novelty import Novelty
+            Novelty(self.k).check(db,suite,cases)
             train=[c for c in cases if c["split"]=="train"];val=[c for c in cases if c["split"]=="validation"];hold=[c for c in cases if c["split"]=="holdout"]
             def matches(p,rows):return all(transform(c["input"],p)==transform(c["input"],program) for c in rows)
             candidate=next((p for p in candidates if matches(p,train) and matches(p,val)),None)

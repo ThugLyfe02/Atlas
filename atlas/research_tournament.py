@@ -25,6 +25,8 @@ class Tournament:
             for row in db.execute("SELECT s.id FROM factory_suite s JOIN experiment_holdout h ON s.id=h.suite"):
                 if fingerprints & {digest(x["input"]) for x in f.load(db,"factory_suite",row[0])["cases"]}:raise Conflict("prior cohort overlap")
             base=t._usable(db,baseline)[0]["program"]
+            from .novelty import Novelty
+            Novelty(self.k).check(db,suite,cases)
             hold=[x for x in cases if x["split"]=="holdout"]
             reports=[]
             for asset in sorted(challengers):

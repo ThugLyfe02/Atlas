@@ -78,6 +78,8 @@ class CapabilityCompiler:
             inputs={digest(c["input"]) for c in cases}
             for row in db.execute("SELECT s.id FROM factory_suite s JOIN experiment_holdout h ON h.suite=s.id"):
                 if inputs & {digest(c["input"]) for c in f.load(db,"factory_suite",row[0])["cases"]}:raise Conflict("prior cohort overlap")
+            from .novelty import Novelty
+            Novelty(self.k).check(db,suite,cases)
             hold=[c for c in cases if c["split"]=="holdout"]
             if len(hold)<10 or not any(c["critical"] for c in hold):raise ValueError("ten holdout cases and critical coverage required")
             correct=0;failed=[]

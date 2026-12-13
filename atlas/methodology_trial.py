@@ -39,10 +39,11 @@ class MethodologyTrial:
             if db.execute("SELECT 1 FROM experiment_holdout WHERE suite=?",(suite,)).fetchone():raise Conflict("holdout consumed")
             cases=Factory(self.k).load(db,"factory_suite",suite)["cases"]
             if len(cases)>100 or any(not isinstance(c["input"],str) or not isinstance(c["expected"],str) or len(c["input"])>1000 or len(c["expected"])>3000 for c in cases):raise ValueError("bounded text cohort")
-            Novelty(self.k).check(db,suite,cases)
+            Novelty(self.k).check(db,suite,cases,plan=plan)
             hold=[c for c in cases if c["split"]=="holdout"]
             if budget<len(hold)+4*len(cases):raise ValueError("insufficient arm budget")
             reserve={"scope":"Methodology reserved holdout","reservation":secrets.token_hex(32),"budget_each":budget}
+            if plan is not None:reserve["plan"]=plan
             ResearchAdmission(self.k).reserve(db,reserve["reservation"],2*budget)
             db.execute("INSERT INTO experiment_holdout VALUES (?,?)",(suite,canonical(reserve)))
             self.k.event(db,actor,"methodology.reserved",{"suite":suite,"reservation":reserve["reservation"]})

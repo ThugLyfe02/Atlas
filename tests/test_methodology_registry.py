@@ -17,7 +17,13 @@ class MethodologyRegistryTests(unittest.TestCase):
             for j in range(3):
                 suites.append(f.freeze([dict(id="c"+str(i),input="z a "+str(i+j*100),expected=str(i+j*100)+" a z",critical=i==19,split="train" if i<5 else "validation" if i<10 else "holdout") for i in range(20)],"operator"))
             plan=m.freeze(p,suites,300)["id"]
+            from atlas.campaign import Campaign
+            from atlas.gepa_runtime import GEPAResearch
+            from atlas.experiments import Experiments
             with self.assertRaises(Conflict):MethodologyTrial(k).run(suites[0],300,"operator")
+            with self.assertRaises(Conflict):Campaign(k).run(suites[0],["identity"],50,"operator")
+            with self.assertRaises(Conflict):GEPAResearch(k).run(suites[0],300,"operator")
+            with self.assertRaises(Conflict):Experiments(k).run(suites[0],["identity"],50,"operator")
             with self.assertRaises(Conflict):m.qualify(s,plan)
             def optimize(rows,budget,adaptive=False):
                 return (["sort_words"] if adaptive else ["identity"]),50

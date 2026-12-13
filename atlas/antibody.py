@@ -87,6 +87,8 @@ class Antibody:
             if any(not isinstance(c["input"],str) or not isinstance(c["expected"],str) or len(c["input"])>1000 or len(c["expected"])>3000 for c in cases):raise ValueError("bounded text corpus")
             if db.execute("SELECT 1 FROM experiment_holdout WHERE suite=?",(suite,)).fetchone():raise Conflict("holdout consumed")
             self.exclude(db,asset,suite,historical)
+            from .novelty import Novelty
+            Novelty(self.k).check(db,suite,cases)
             train=[c for c in cases if c["split"]=="train"];val=[c for c in cases if c["split"]=="validation"];hold=[c for c in cases if c["split"]=="holdout"]
             candidates=list(itertools.islice((q for n in (1,2,3) for q in itertools.product(OPS,repeat=n)),cap))
             survivors=[q for q in candidates if all(transform(b["input"],q)==b["expected"] for _,b in historical)]
