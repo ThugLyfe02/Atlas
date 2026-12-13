@@ -169,6 +169,13 @@ OP_ONLY.update(n for n in SCHEMAS if n.startswith("capital_"))
 SCHEMAS["effect_inventory"]=("Inspect durable external-effect handoffs; never retry automatically.",{},[])
 OP_ONLY.add("effect_inventory")
 
+SCHEMAS.update({
+ "causal_propose":("Register an evidence-bound causal hypothesis.",{"exposure":{"type":"string"},"outcome":{"type":"string"},"confounders":{"type":"array"},"evidence":{"type":"array"}},["exposure","outcome","confounders","evidence"]),
+ "causal_observe":("Record a supporting or contradicting observation.",{"hypothesis":{"type":"string"},"direction":{"type":"string"},"fingerprint":{"type":"string"},"evidence":{"type":"array"},"method":{"type":"string"}},["hypothesis","direction","fingerprint","evidence","method"]),
+ "causal_inspect":("Inspect current evidence and contradiction status.",{"hypothesis":{"type":"string"}},["hypothesis"])
+})
+OP_ONLY.update(n for n in SCHEMAS if n.startswith("causal_"))
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -181,6 +188,10 @@ def dispatch(k,role,name,a):
     if not isinstance(a,dict): raise ValueError("arguments must be object")
     _,props,required=SCHEMAS[name]
     if set(a)-set(props) or set(required)-set(a): raise ValueError("unexpected or missing arguments")
+    if name.startswith("causal_"):
+        from .causal import Causal
+        c=Causal(k)
+        return {"causal_propose":c.propose,"causal_observe":c.observe,"causal_inspect":c.inspect}[name](**a,actor=role)
     if name=="effect_inventory":
         from .handoff import Handoff
         return Handoff(k).inventory(role)

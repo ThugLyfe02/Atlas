@@ -46,6 +46,12 @@ class Governance:
     def dispatch(self,token,name,args):
         principal,role=self.authenticate(token)
         if not isinstance(args,dict): raise ValueError("object required")
+        if name in ("semantic_freeze","semantic_evaluate"):
+            from .semantic import Semantic
+            required={"cases","baseline","candidate"} if name=="semantic_freeze" else {"suite","baseline_outputs","candidate_outputs"}
+            if set(args)!=required:raise ValueError("invalid semantic arguments")
+            s=Semantic(self.k)
+            return (s.freeze if name=="semantic_freeze" else s.evaluate)(token,**args)
         if name=="meta_ablate":
             from .meta_science import MetaScience
             if set(args)!={"asset","suite"}: raise ValueError("invalid ablation arguments")
