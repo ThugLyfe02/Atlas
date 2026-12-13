@@ -443,6 +443,9 @@ OP_ONLY.add("package_transparency_consistency")
 SCHEMAS["qualification_containment_sweep"]=("Fence invalid pinned capabilities and downstream tasks in bounded mission batches.",{"limit":{"type":"integer"},"after":{"type":"string"}},[])
 OP_ONLY.add("qualification_containment_sweep")
 
+SCHEMAS["pipeline_adaptive_execute"]=("Route exact qualified local execution using conservative matched cost evidence.",{"receipt":{"type":"string"},"inputs":{"type":"array"},"economics":{"type":"string"},"max_age_seconds":{"type":"integer"},"metric":{"type":"string"}},["receipt","inputs"])
+OP_ONLY.add("pipeline_adaptive_execute")
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -458,6 +461,9 @@ def dispatch(k,role,name,a):
     if name in ("evaluator_mutation_audit","confidence_calibration"):
         from .evaluator_assurance import mutation_audit,calibration
         return mutation_audit() if name=="evaluator_mutation_audit" else calibration(**a)
+    if name=="pipeline_adaptive_execute":
+        from .adaptive_pipeline import AdaptivePipeline
+        return AdaptivePipeline(k).execute(actor=role,**a)
     if name=="pipeline_economics_measure":
         from .pipeline_economics import PipelineEconomics
         return PipelineEconomics(k).measure(actor=role,**a)
