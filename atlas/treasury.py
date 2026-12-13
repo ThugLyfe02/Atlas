@@ -60,7 +60,11 @@ class Treasury:
             for parent in n.get("parents",[]):
                 for ancestor in self._lineage(db,parent):
                     _,ar,an=self._usable_single(db,ancestor)
-                    for sid in (ar["suite"],an["source_suite"]):
+                    prior={ar["suite"],an["source_suite"]}
+                    for table in ("frontier_trial","meta_ablation"):
+                        if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",(table,)).fetchone():
+                            prior.update(x[0] for x in db.execute("SELECT suite FROM "+table+" WHERE asset=?",(ancestor,)))
+                    for sid in prior:
                         if inputs & {digest(c["input"]) for c in f.load(db,"factory_suite",sid)["cases"]}: raise Conflict("ancestor cohort overlap")
             if db.execute("SELECT 1 FROM experiment_holdout WHERE suite=?",(suite,)).fetchone(): raise Conflict("holdout consumed")
             if db.execute("SELECT 1 FROM treasury_reproduction WHERE nomination=?",(nomination,)).fetchone(): raise Conflict("nomination already evaluated")

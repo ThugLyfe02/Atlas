@@ -35,3 +35,8 @@ class MetaTests(unittest.TestCase):
         m=MetaScience(self.k)
         m.ablate(self.e,self.a,self.suite(200,True))
         with self.assertRaises(Conflict):self.t.recall(self.a,"operator")
+
+    def test_cross_engine_cohort_exclusion(self):
+        MetaScience(self.k).ablate(self.e,self.a,self.suite(200))
+        with self.assertRaises(Conflict):
+            self.f.evaluate(self.e,self.a,self.suite(210))

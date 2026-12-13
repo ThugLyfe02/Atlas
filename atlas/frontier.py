@@ -40,6 +40,8 @@ class Frontier:
                 prior.update((ar["suite"],an["source_suite"]))
             for aid in ancestors:
                 prior.update(x[0] for x in db.execute("SELECT suite FROM frontier_trial WHERE asset=?",(aid,)))
+                if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='meta_ablation'").fetchone():
+                    prior.update(x[0] for x in db.execute("SELECT suite FROM meta_ablation WHERE asset=?",(aid,)))
             for sid in prior:
                 old=f.load(db,"factory_suite",sid)["cases"]
                 if inputs & {digest(c["input"]) for c in old}: raise Conflict("cohort overlap")
