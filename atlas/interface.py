@@ -427,6 +427,9 @@ SCHEMAS.update({
 })
 OP_ONLY.update(("research_forecast_freeze","research_forecast_score"))
 
+SCHEMAS["pipeline_economics_measure"]=("Compare matched direct and warm-cache execution costs including admission overhead.",{"receipt":{"type":"string"},"inputs":{"type":"array"},"repetitions":{"type":"integer"}},["receipt","inputs","repetitions"])
+OP_ONLY.add("pipeline_economics_measure")
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -442,6 +445,9 @@ def dispatch(k,role,name,a):
     if name in ("evaluator_mutation_audit","confidence_calibration"):
         from .evaluator_assurance import mutation_audit,calibration
         return mutation_audit() if name=="evaluator_mutation_audit" else calibration(**a)
+    if name=="pipeline_economics_measure":
+        from .pipeline_economics import PipelineEconomics
+        return PipelineEconomics(k).measure(actor=role,**a)
     if name in ("pipeline_cache_execute","pipeline_cache_purge"):
         from .pipeline_cache import PipelineCache
         p=PipelineCache(k)
