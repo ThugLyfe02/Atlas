@@ -2,6 +2,8 @@
 from .core import digest,Forbidden
 from .lab import verified_events
 GATES={
+ "qualified_execution":("qualification.locked","qualified.input_bound","qualified.executed"),
+ "reproducibility_audit":("competence.audited",),
  "competence_measurement":("competence.measured",),
  "recovery_capacity":("stress_capital.configured","stress_capital.designated"),
  "functional_solvency":("solvency.configured",),

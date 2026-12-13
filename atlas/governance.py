@@ -46,6 +46,10 @@ class Governance:
     def dispatch(self,token,name,args):
         principal,role=self.authenticate(token)
         if not isinstance(args,dict): raise ValueError("object required")
+        if name=="competence_audit":
+            from .reproducibility_audit import ReproducibilityAudit
+            if set(args)!={"receipt"}:raise ValueError("invalid audit arguments")
+            return ReproducibilityAudit(self.k).audit(token,**args)
         if name=="competence_measure":
             from .competence_benchmark import CompetenceBenchmark
             if set(args)!={"asset","suite"}:raise ValueError("invalid benchmark arguments")

@@ -1,0 +1,2 @@
+# Reproducibility auditor
+A distinct evaluator credential recomputes historical competence results through the existing bounded subprocess evaluator. The audit checks exact paired outcomes and correctness totals and records the current assurance manifest and request fingerprint. It does not compare noisy timing, reuse the cohort as new evidence, or grant production authority. Process separation is not independent organizational infrastructure. The maturity engine tracks qualified execution and audit activity, not independent certification.
