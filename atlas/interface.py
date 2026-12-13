@@ -306,6 +306,9 @@ SCHEMAS.update({
 })
 OP_ONLY.update(("incident_research_tick","incident_research_inventory"))
 
+SCHEMAS["witness_enable"]=("Require separate evaluator attestation before accepting strict effect results.",{"mission":{"type":"string"}},["mission"])
+OP_ONLY.add("witness_enable")
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -318,6 +321,9 @@ def dispatch(k,role,name,a):
     if not isinstance(a,dict): raise ValueError("arguments must be object")
     _,props,required=SCHEMAS[name]
     if set(a)-set(props) or set(required)-set(a): raise ValueError("unexpected or missing arguments")
+    if name=="witness_enable":
+        from .execution_witness import ExecutionWitness
+        return ExecutionWitness(k).enable(**a,actor=role)
     if name in ("incident_research_tick","incident_research_inventory"):
         from .incident_research import IncidentResearch
         x=IncidentResearch(k)

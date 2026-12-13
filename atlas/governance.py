@@ -46,6 +46,10 @@ class Governance:
     def dispatch(self,token,name,args):
         principal,role=self.authenticate(token)
         if not isinstance(args,dict): raise ValueError("object required")
+        if name=="witness_attest":
+            from .execution_witness import ExecutionWitness
+            if set(args)!={"mission","task","result_hash","provider_ref","evidence"}:raise ValueError("invalid witness arguments")
+            return ExecutionWitness(self.k).attest(token,**args)
         if name=="circuit_reset":
             from .circuit_breaker import CircuitBreaker
             if set(args)!={"mission","expected_generation","evidence"}:raise ValueError("invalid reset arguments")

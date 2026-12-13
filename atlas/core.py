@@ -301,6 +301,9 @@ class Kernel:
             if t["status"]!="verification" or not t["result"]: raise Conflict("not awaiting verification")
             result=json.loads(t["result"])
             if digest(result)!=result_hash: raise Conflict("stale result hash")
+            if accept:
+                from .execution_witness import ExecutionWitness
+                ExecutionWitness(self).guard(db,t,result_hash)
             status="done" if accept else "failed"
             result["review"]={**evidence,"accepted":accept,"reviewed_hash":result_hash,"verification":"operator-attested"}
             db.execute("UPDATE task SET status=?,result=? WHERE mission=? AND id=?",(status,canonical(result),mid,tid))
