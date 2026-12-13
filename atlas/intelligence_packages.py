@@ -61,6 +61,8 @@ class IntelligencePackages:
         if db.execute("SELECT 1 FROM intelligence_package_revoked WHERE id=?",(key,)).fetchone():raise Conflict("package revoked")
         c=Cortex(self.k);c.install(db)
         if b["rights"]["scope"]!="local-only" or not all(c.check(db,x,self.k.clock())["usable"] for x in b["rights"]["evidence"]):raise Conflict("package rights unavailable")
+        from .package_signing import PackageSigning
+        PackageSigning(self.k).guard(db,key,b["publisher"])
         p=b["pin"]
         if QualificationLock(self.k).snapshot(db,p["asset"],p["benchmark"],p["minimum_correct_bps"])!=p:raise Conflict("package qualification changed")
         return b

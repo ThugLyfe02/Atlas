@@ -46,6 +46,12 @@ class Governance:
     def dispatch(self,token,name,args):
         principal,role=self.authenticate(token)
         if not isinstance(args,dict): raise ValueError("object required")
+        if name in ("package_key_register","package_sign","package_signing_enable","package_key_revoke"):
+            from .package_signing import PackageSigning
+            fields={"package_key_register":{"publisher","public"},"package_sign":{"package","key","signature"},"package_signing_enable":set(),"package_key_revoke":{"key"}}
+            if set(args)!=fields[name]:raise ValueError("invalid signing arguments")
+            s=PackageSigning(self.k)
+            return {"package_key_register":s.register,"package_sign":s.attest,"package_signing_enable":s.enable,"package_key_revoke":s.revoke}[name](token,**args)
         if name in ("package_publish","package_revoke"):
             from .intelligence_packages import IntelligencePackages
             required={"name","release_version","asset","receipt","min_correct_bps","dependencies","rights_evidence"} if name=="package_publish" else {"package"}
