@@ -1,0 +1,2 @@
+# Engineering maturity evidence
+The operator maturity report counts observed event types, not implementation percentages. Empty databases receive zero activity coverage. Production qualification is never inferred from event presence. Local asset manifests bind treasury lineage, source/reproduction cohort identifiers, program fingerprints, evidence ancestors and conservation corpus; verification recomputes current state and fails closed on changed dependencies. This is not a full software bill of materials, external attestation or guarantee of reproducibility.

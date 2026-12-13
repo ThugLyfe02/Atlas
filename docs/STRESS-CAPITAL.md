@@ -1,0 +1,2 @@
+# Institutional stress capital
+An operator reserves part of an immutable workspace attempt cap before any claims. Ordinary work cannot consume the protected final portion. Explicitly designated unstarted read-only recovery missions may consume remaining attempts, but remain subject to every other admission and concurrency constraint. No automatic spend, privileged effects, or refund is permitted. This is a single-database attempt reserve, not a monetary or GPU reserve. It is a capacity floor for recovery, not a guarantee of priority scheduling or service continuity.

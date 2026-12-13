@@ -1,0 +1,29 @@
+name: ATLAS 10000 workflow qualification
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'atlas/core.py'
+      - 'scripts/workflow_qualification.py'
+      - '.github/workflows/scale-qualification.yml'
+permissions:
+  contents: read
+jobs:
+  campaign:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m scripts.workflow_qualification --count 10000 --workers 8 > scale.json
+      - run: cat scale.json
+        if: always()
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: scale-qualification
+          path: scale.json

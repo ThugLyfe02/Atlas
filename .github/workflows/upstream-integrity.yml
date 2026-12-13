@@ -1,0 +1,22 @@
+name: Upstream integrity
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  pinned-source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m scripts.verify_upstreams
+      - run: python -m scripts.verify_frontier
+      - run: python -m scripts.verify_cognitive
+      - run: python -m scripts.verify_assurance
+      - run: python -m scripts.verify_experience
+      - run: python -m scripts.verify_crm

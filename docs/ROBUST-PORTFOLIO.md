@@ -1,0 +1,2 @@
+# Robust intelligence portfolios
+Exact bounded enumeration selects the cheapest portfolio satisfying the minimum surviving alternatives across every declared failure scenario. If infeasible, it returns the best worst-case coverage under budget without claiming the requirement passed. Failure domains and costs are supplied assumptions; they are not inferred probabilities or verified provider dependencies. The planner grants no execution or spending authority.

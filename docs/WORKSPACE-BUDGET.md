@@ -1,0 +1,2 @@
+# Shared execution admission
+An opt-in immutable workspace attempt cap and concurrent running-task limit are checked and charged inside the kernel claim transaction. Retries consume new attempts; uncertain execution is never refunded. This applies to workers sharing one SQLite database, not distributed independent databases or GPU/billing units. Existing task and inference admission remain in force. Configure before active work; no provider spend authority is granted.

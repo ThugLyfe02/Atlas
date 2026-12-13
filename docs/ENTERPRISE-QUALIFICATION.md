@@ -1,0 +1,4 @@
+# Enterprise qualification boundaries
+The execution trace exposes redacted journal references and checks task/result fingerprints and claim sequence. The institutional index counts currently usable and unusable Treasury assets and selections, and surfaces known evidence expirations within 24 hours. These are not distributed traces, probabilistic depreciation forecasts, or aggregate intelligence scores.
+The maturity rubric now tracks adapter admission, shared resource admission and cost reconciliation activity separately. No event count establishes production qualification.
+Outstanding: actual authenticated provider transports, persistent Temporal service, separate evaluator infrastructure, tenant-specific process/database isolation, 30-day externally observed operations, correlated provider/storage failures, and independently retrieved bills. Do not use the single-workspace kernel as a multi-tenant security boundary.

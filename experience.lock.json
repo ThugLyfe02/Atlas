@@ -1,0 +1,16 @@
+[
+  {
+    "path": "vendor/xyflow",
+    "url": "https://github.com/xyflow/xyflow.git",
+    "commit": "a50bf035631cc993177a5d93745363433bba71ab",
+    "license": "MIT",
+    "runtime_qualified": false
+  },
+  {
+    "path": "vendor/echarts",
+    "url": "https://github.com/apache/echarts.git",
+    "commit": "0be78660a549db06a1539282430509ba92ab8dfe",
+    "license": "Apache-2.0",
+    "runtime_qualified": false
+  }
+]

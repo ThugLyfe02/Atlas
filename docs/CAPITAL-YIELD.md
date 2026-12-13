@@ -1,0 +1,2 @@
+# Intellectual capital utilization
+The capital yield report reconstructs release, exact-cache reuse and revocation observations from the verified journal. Current usability is checked against Treasury dependencies. It preserves historical usage after revocation. Reuse fractions measure local cache hits, not quality, economic return or incremental causal benefit. Actual provider bills, acquisition cost, customer outcomes and independent cost reconciliation are still needed for a monetary yield curve.

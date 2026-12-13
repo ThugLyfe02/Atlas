@@ -1,0 +1,5 @@
+{
+  "retrieved_via": "GitHub connector commit search on 2026-12-01; full checkout not available; validate ancestry, signatures and dependencies before executing",
+  "infinitary-apps": {"url":"https://github.com/infinitary-labs/infinitary-apps.git","candidate_commit":"2a5ca49550e1c21d686de67065d122880bc5edd8","license":"MIT","package_manager":"pnpm@11.1.2 (inspected package.json)"},
+  "rakazo": {"url":"https://github.com/elie222/rakazo.git","candidate_commit":"1f917c190681dc821b85b8300538c7d80ee50f06","license":"Apache-2.0","package_manager":"pnpm@12.18.0 (inspected package.json)"}
+}

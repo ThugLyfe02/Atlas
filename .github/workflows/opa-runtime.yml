@@ -1,0 +1,26 @@
+name: OPA runtime qualification
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  policy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: git submodule update --init vendor/opa
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: vendor/opa/go.mod
+          cache: false
+      - run: go build -o "${{ runner.temp }}/atlas-opa" .
+        working-directory: vendor/opa
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m unittest discover -s tests -p test_opa_runtime.py -v
+        env:
+          ATLAS_OPA_BINARY: ${{ runner.temp }}/atlas-opa
+          ATLAS_OPA_POLICY: ${{ github.workspace }}/policies/mission.rego

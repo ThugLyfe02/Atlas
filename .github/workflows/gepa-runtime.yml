@@ -1,0 +1,20 @@
+name: GEPA runtime qualification
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  gepa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: git submodule update --init vendor/gepa
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install ./vendor/gepa
+      - run: python -c "import gepa"
+      - run: python -m unittest discover -s tests -p test_gepa_runtime.py -v
+      - run: python -m unittest discover -s tests -p test_methodology_trial.py -v
