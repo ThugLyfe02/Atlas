@@ -1,0 +1,2 @@
+# Evaluator assurance
+The actual subprocess receipt validator is reused by a bounded mutation laboratory. Nine malformed variants must fail; a structurally valid incorrect result demonstrates the limits of schema validation and requires recomputation. Calibration reports Brier score, descriptive ten-bin calibration error and observed accuracy from supplied matched labels. These are not physically independent evaluation, adversarial model-judge qualification or predictions of future performance. No production authority is granted.

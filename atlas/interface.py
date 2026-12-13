@@ -354,6 +354,12 @@ SCHEMAS.update({
 })
 OP_ONLY.update(("research_commons_lookup","research_commons_backfill"))
 
+SCHEMAS.update({
+ "evaluator_mutation_audit":("Test evaluator receipt protocol against malformed variants.",{},[]),
+ "confidence_calibration":("Calculate descriptive calibration from supplied labeled outcomes.",{"rows":{"type":"array"}},["rows"])
+})
+OP_ONLY.update(("evaluator_mutation_audit","confidence_calibration"))
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -366,6 +372,9 @@ def dispatch(k,role,name,a):
     if not isinstance(a,dict): raise ValueError("arguments must be object")
     _,props,required=SCHEMAS[name]
     if set(a)-set(props) or set(required)-set(a): raise ValueError("unexpected or missing arguments")
+    if name in ("evaluator_mutation_audit","confidence_calibration"):
+        from .evaluator_assurance import mutation_audit,calibration
+        return mutation_audit() if name=="evaluator_mutation_audit" else calibration(**a)
     if name=="qualified_input_bind":
         from .qualified_execution import QualifiedExecution
         return QualifiedExecution(k).bind(**a,actor=role)

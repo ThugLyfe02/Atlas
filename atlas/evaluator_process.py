@@ -37,11 +37,14 @@ def run(programs,cases):
     if p.returncode or len(p.stdout)>2_000_000:raise Conflict("evaluation process failed")
     try:receipt=json.loads(p.stdout)
     except ValueError as exc:raise Conflict("invalid evaluation receipt") from exc
+    return validate_receipt(request,receipt)
+
+def validate_receipt(request,receipt):
     if not isinstance(receipt,dict) or set(receipt)!={"request","results"} or receipt["request"]!=digest(request):raise Conflict("evaluation request mismatch")
     rows=receipt["results"]
-    if not isinstance(rows,list) or len(rows)!=len(cases):raise Conflict("evaluation result count")
-    for row,c in zip(rows,cases):
-        if not isinstance(row,dict) or set(row)!={"id","correct"} or row["id"]!=c["id"] or not isinstance(row["correct"],list) or len(row["correct"])!=len(programs) or any(type(x) is not bool for x in row["correct"]):raise Conflict("evaluation result schema")
+    if not isinstance(rows,list) or len(rows)!=len(request['cases']):raise Conflict("evaluation result count")
+    for row,c in zip(rows,request['cases']):
+        if not isinstance(row,dict) or set(row)!={"id","correct"} or row["id"]!=c["id"] or not isinstance(row["correct"],list) or len(row["correct"])!=len(request['programs']) or any(type(x) is not bool for x in row["correct"]):raise Conflict("evaluation result schema")
     return receipt
 
 def main():
