@@ -154,7 +154,7 @@ SCHEMAS["treasury_export"]=("Export redacted qualified local program receipt.",{
 SCHEMAS["research_compare"]=("Compare two bounded search methods under matched evaluation-call budgets.",{"suite":{"type":"string"},"cap":{"type":"integer"}},["suite","cap"])
 OP_ONLY.update({"treasury_export","research_compare"})
 
-SCHEMAS["gepa_run"]=("Run optional GEPA local research under a bounded metric-call budget.",{"suite":{"type":"string"},"budget":{"type":"integer"},"model_backed":{"type":"boolean"},"parent":{"type":"string"},"adaptive":{"type":"boolean"}},["suite","budget"])
+SCHEMAS["gepa_run"]=("Run optional GEPA local research under a bounded metric-call budget.",{"suite":{"type":"string"},"budget":{"type":"integer"},"model_backed":{"type":"boolean"},"parent":{"type":"string"},"adaptive":{"type":"boolean"},"methodology_slot":{"type":"string"}},["suite","budget"])
 OP_ONLY.add("gepa_run")
 
 SCHEMAS.update({
@@ -391,6 +391,9 @@ SCHEMAS.update({
 })
 OP_ONLY.update(("pipeline_optimize","pipeline_differential"))
 
+SCHEMAS["methodology_selection_status"]=("Inspect current governed methodology selection.",{"slot":{"type":"string"}},["slot"])
+OP_ONLY.add("methodology_selection_status")
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -446,6 +449,9 @@ def dispatch(k,role,name,a):
         from .research_commons import ResearchCommons
         r=ResearchCommons(k)
         return (r.lookup if name=="research_commons_lookup" else r.backfill)(actor=role,**a)
+    if name=="methodology_selection_status":
+        from .methodology_selection import MethodologySelection
+        return MethodologySelection(k).status(actor=role,**a)
     if name in ("methodology_trial_run","methodology_trial_inspect"):
         from .methodology_trial import MethodologyTrial
         m=MethodologyTrial(k)

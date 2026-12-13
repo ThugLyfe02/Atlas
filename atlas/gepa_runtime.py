@@ -50,7 +50,8 @@ def optimize_local(cases,budget,model_proposer=None,baseline=None,regressions=No
 
 class GEPAResearch:
     def __init__(self,k):self.k=k
-    def run(self,suite,budget,actor,model_backed=False,parent=None,adaptive=False):
+    def run(self,suite,budget,actor,model_backed=False,parent=None,adaptive=False,methodology_slot=None):
+        if methodology_slot is not None and (model_backed or adaptive or parent is not None):raise ValueError("qualified methodology requires unmodified root search")
         if type(adaptive) is not bool or (adaptive and model_backed):raise ValueError("choose one proposal mode")
         if actor!="operator":raise Forbidden("operator only")
         if type(model_backed) is not bool:raise ValueError("model_backed flag")
@@ -66,6 +67,11 @@ class GEPAResearch:
             if len(cases)>100 or any(not isinstance(c["input"],str) or not isinstance(c["expected"],str) or len(c["input"])>1000 or len(c["expected"])>3000 for c in cases):raise ValueError("bounded text cohort")
             from .novelty import Novelty
             Novelty(self.k).check(db,suite,cases)
+            selection=None
+            if methodology_slot is not None:
+                from .methodology_selection import MethodologySelection
+                selection=MethodologySelection(self.k).admission(db,methodology_slot,cases,budget)
+                adaptive=True
             hold=[c for c in cases if c["split"]=="holdout"]
             if budget<2*len(hold)+4*len(cases):raise ValueError("insufficient budget")
             baseline=["identity"]; regression_cases={}; fingerprint=None
@@ -104,6 +110,7 @@ class GEPAResearch:
             if type(calls) is not int or not 0<=calls<=budget-2*len(hold):raise Conflict("metric budget violated")
             rows=[dict(id=c["id"],baseline=transform(c["input"],baseline)==c["expected"],candidate=transform(c["input"],candidate)==c["expected"],baseline_cost=len(baseline),candidate_cost=len(candidate),critical=c["critical"]) for c in hold]
             body={"suite":suite,"baseline":baseline,"candidate":candidate,"metric_calls":calls+2*len(hold),"budget":budget,"report":paired_gain(rows),"scope":"real GEPA engine with deterministic proposal callback and local transforms","deployment_authorized":False}
+            if selection is not None:body["methodology_selection"]=selection
             if adaptive:body.update(methodology="visible-trace-one-edit-v1",scope="GEPA bounded adaptive local search including proposal evaluation calls")
             if proposer:
                 body.update(scope="GEPA local DSL with loopback model proposals",model=proposer.model,proposal_calls=proposer.calls,valid_proposals=proposer.valid,requested_output_token_cap=proposer.limit*64)
@@ -112,6 +119,9 @@ class GEPAResearch:
             with self.k.tx() as db:
                 row=db.execute("SELECT report FROM experiment_holdout WHERE suite=?",(suite,)).fetchone()
                 if not row or json.loads(row[0])!=reservation:raise Conflict("research reservation lost")
+                if selection is not None:
+                    from .methodology_selection import MethodologySelection
+                    if MethodologySelection(self.k).admission(db,methodology_slot,cases,budget)!=selection:raise Conflict("methodology selection changed during search")
                 if parent is not None:
                     from .treasury import Treasury
                     from .conservation import constraints

@@ -35,3 +35,16 @@ class MethodologyRegistryTests(unittest.TestCase):
             with self.assertRaises(Forbidden):m.release(s,q["id"],[ev])
             release=m.release(r,q["id"],[ev])
             self.assertFalse(release["automatic_selection"])
+
+            from atlas.methodology_selection import MethodologySelection
+            selection=MethodologySelection(k)
+            chosen=selection.select(r,"research",release["id"],0)
+            with self.assertRaises(Conflict):selection.select(r,"research",release["id"],0)
+            self.assertTrue(selection.status("research","operator")["currently_qualified"])
+            fresh=f.freeze([dict(id="c"+str(i),input="z a "+str(i+900),expected=str(i+900)+" a z",critical=i==19,split="train" if i<5 else "validation" if i<10 else "holdout") for i in range(20)],"operator")
+            with patch("atlas.gepa_runtime.optimize_local",side_effect=optimize):
+                with self.assertRaises(Conflict):GEPAResearch(k).run(fresh,300,"operator",methodology_slot="research")
+                out=GEPAResearch(k).run(fresh,310,"operator",methodology_slot="research")
+                self.assertEqual(out["methodology_selection"]["selection"],chosen["id"])
+            selection.revoke(s,release["id"])
+            self.assertFalse(selection.status("research","operator")["currently_qualified"])

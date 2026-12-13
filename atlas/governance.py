@@ -58,6 +58,12 @@ class Governance:
             if set(args)!=required:raise ValueError("invalid package arguments")
             p=IntelligencePackages(self.k)
             return (p.publish if name=="package_publish" else p.revoke)(token,**args)
+        if name in ("methodology_select","methodology_revoke"):
+            from .methodology_selection import MethodologySelection
+            required={"slot","release","expected_generation"} if name=="methodology_select" else {"release"}
+            if set(args)!=required:raise ValueError("invalid methodology selection arguments")
+            m=MethodologySelection(self.k)
+            return (m.select if name=="methodology_select" else m.revoke)(token,**args)
         if name in ("methodology_freeze","methodology_evaluate","methodology_qualify","methodology_release"):
             from .methodology_registry import MethodologyRegistry
             required={"methodology_freeze":{"suites","budget"},"methodology_evaluate":{"plan","suite"},"methodology_qualify":{"plan"},"methodology_release":{"qualification","evidence"}}[name]
