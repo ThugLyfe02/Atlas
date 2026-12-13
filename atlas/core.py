@@ -200,6 +200,8 @@ class Kernel:
             for t in db.execute("SELECT t.* FROM task t JOIN mission m ON t.mission=m.id WHERE t.status='queued' AND t.backend=? ORDER BY m.created,t.id",(backend,)).fetchall():
                 t=self.task(db,t["mission"],t["id"])
                 if t["status"]!="queued": continue
+                from .stress_capital import StressCapital
+                if not StressCapital(self).allows(db,t["mission"]):continue
                 from .circuit_breaker import CircuitBreaker
                 if CircuitBreaker(self).blocked(db,t["mission"]):continue
                 from .economy import Economy
