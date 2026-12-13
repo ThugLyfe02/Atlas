@@ -183,6 +183,8 @@ class Kernel:
                 if principal is not None and t["mission"]!=mission_scope: continue
                 if principal is None and identities.protected(db,t["mission"],backend): continue
                 spec=json.loads(t["spec"]);
+                from .effect_policy import EffectPolicy
+                if not EffectPolicy(self).guard_claim(db,t["mission"],spec,principal): continue
                 if spec.get("local_inference",False)!=local_inference: continue
                 from .opa_runtime import claim_allowed
                 if not claim_allowed(spec,backend,t["attempt"]+1): continue
@@ -243,6 +245,9 @@ class Kernel:
         result=dict(summary=summary,evidence=receipts,success=success)
         with self.tx() as db:
             t=self._held(db,mid,tid,lease,actor,principal)
+            if success:
+                from .effect_policy import EffectPolicy
+                EffectPolicy(self).guard_completion(db,t,principal)
             status=("verification" if json.loads(t["spec"]).get("verify") else "done") if success else ("failed" if json.loads(t["spec"])["effect"]=="read" else "uncertain")
             db.execute("UPDATE task SET status=?,result=?,lease=NULL,expiry=NULL WHERE mission=? AND id=?",(status,canonical(result),mid,tid))
             self.event(db,principal or actor,"task.completed",{"mission":mid,"task":tid,"status":status,"result_hash":digest(result),"attempt":t["attempt"]})

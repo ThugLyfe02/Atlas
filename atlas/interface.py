@@ -259,6 +259,9 @@ OP_ONLY.update(("requalification_configure","requalification_tick"))
 SCHEMAS["capital_yield"]=("Inspect journal-derived intellectual asset utilization.",{},[])
 OP_ONLY.add("capital_yield")
 
+SCHEMAS["effect_enforce"]=("Enable irreversible scoped effect receipt enforcement before mission execution.",{"mission":{"type":"string"}},["mission"])
+OP_ONLY.add("effect_enforce")
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -271,6 +274,9 @@ def dispatch(k,role,name,a):
     if not isinstance(a,dict): raise ValueError("arguments must be object")
     _,props,required=SCHEMAS[name]
     if set(a)-set(props) or set(required)-set(a): raise ValueError("unexpected or missing arguments")
+    if name=="effect_enforce":
+        from .effect_policy import EffectPolicy
+        return EffectPolicy(k).enable(**a,actor=role)
     if name=="capital_yield":
         from .capital_yield import report
         return report(k,role)
