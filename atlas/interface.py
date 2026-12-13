@@ -231,6 +231,13 @@ SCHEMAS.update({
 })
 OP_ONLY.update(("asset_manifest","asset_manifest_verify","maturity_report"))
 
+SCHEMAS.update({
+ "knowledge_hygiene":("Inspect exact duplicate claims without merging evidence.",{},[]),
+ "opportunity_discover":("Discover research opportunities from verified failure events.",{},[]),
+ "opportunity_plan":("Optimize a portfolio of observed failure classes.",{"items":{"type":"array"},"budget":{"type":"integer"},"risk_cap":{"type":"integer"}},["items","budget","risk_cap"])
+})
+OP_ONLY.update(("knowledge_hygiene","opportunity_discover","opportunity_plan"))
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -243,6 +250,12 @@ def dispatch(k,role,name,a):
     if not isinstance(a,dict): raise ValueError("arguments must be object")
     _,props,required=SCHEMAS[name]
     if set(a)-set(props) or set(required)-set(a): raise ValueError("unexpected or missing arguments")
+    if name=="knowledge_hygiene":
+        from .knowledge_hygiene import inspect
+        return inspect(k,role)
+    if name.startswith("opportunity_"):
+        from .research_opportunity import discover,plan
+        return (discover if name=="opportunity_discover" else plan)(k,actor=role,**a)
     if name in ("asset_manifest","asset_manifest_verify"):
         from .asset_manifest import manifest,verify
         return (manifest if name=="asset_manifest" else verify)(k,actor=role,**a)
