@@ -76,13 +76,27 @@ class IntelligencePackages:
             if db.execute("INSERT OR IGNORE INTO intelligence_package_revoked VALUES (?)",(package,)).rowcount:
                 self.k.event(db,p,"package.revoked",{"id":package})
             return {"revoked":True}
-    def resolve(self,roots,actor):
+    def resolve(self,roots,actor,previous_lock=None):
         if actor!="operator":raise Forbidden("operator only")
         if not isinstance(roots,list) or not 1<=len(roots)<=4:raise ValueError("root bound")
         roots=[requirement(r) for r in roots]
         if len({r["name"] for r in roots})!=len(roots):raise ValueError("duplicate root")
         with self.k.tx() as db:
-            self.install(db);visited=0;cache={}
+            self.install(db);visited=0;cache={};previous=None
+            if previous_lock is not None:
+                from .package_inventory import lock_body
+                old=lock_body(db,previous_lock)
+                if old["roots"]!=roots:raise Conflict("repair must preserve original root constraints and order")
+                historical={}
+                for item in old["packages"]:
+                    b=self.load(db,item["id"])
+                    if b["name"]!=item["name"] or item["name"] in historical:raise Conflict("historical lock identity")
+                    historical[item["name"]]=(item["id"],b)
+                if self.order(roots,historical)!=[x["name"] for x in old["packages"]]:raise Conflict("historical lock order")
+                previous={name:pair[0] for name,pair in historical.items()}
+            def score(chosen):
+                return sum(previous.get(n)!=chosen.get(n,(None,None))[0] for n in set(previous)|set(chosen))
+
             def candidates(name):
                 if name not in cache:
                     rows=db.execute("SELECT id,version FROM intelligence_package WHERE name=? LIMIT 65",(name,)).fetchall()
@@ -106,18 +120,25 @@ class IntelligencePackages:
                     except Conflict:return None
                     return chosen
                 name=pending[0]
+                best=None
                 for key,b in candidates(name):
                     if all(matches(b["version"],r) for r in reqs if r["name"]==name):
                         result=solve(reqs+b["dependencies"],{**chosen,name:(key,b)})
-                        if result is not None:return result
-                return None
+                        if result is not None:
+                            if previous is None:return result
+                            if best is None or score(result)<score(best):best=result
+                            if score(best)==0:return best
+                return best
             chosen=solve(roots,{})
             if chosen is None:return {"resolved":False,"reason":"no eligible compatible package set","searched":visited,"authority":"none"}
             order=self.order(roots,chosen)
             body={"roots":roots,"packages":[{"name":n,"id":chosen[n][0]} for n in order],"scope":"local-only","authority":"none"}
             key=digest(body);db.execute("INSERT OR IGNORE INTO intelligence_package_lock VALUES (?,?)",(key,canonical(body)))
             self.k.event(db,actor,"package.resolved",{"id":key,"packages":len(order)})
-            return {"id":key,**body,"resolved":True}
+            report={"id":key,**body,"resolved":True}
+            if previous is not None:
+                report.update(previous_lock=previous_lock,changed_packages=score(chosen),searched=visited,minimum_change_proven=True,requalification_required=key!=previous_lock)
+            return report
     def order(self,roots,chosen):
         active=set();seen=set();order=[]
         def visit(name):

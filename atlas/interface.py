@@ -379,7 +379,7 @@ SCHEMAS["compiled_task_bind"]=("Bind independently qualified composition to immu
 OP_ONLY.add("compiled_task_bind")
 
 SCHEMAS.update({
- "package_resolve":("Resolve eligible local packages within explicit version ranges.",{"roots":{"type":"array"}},["roots"]),
+ "package_resolve":("Resolve eligible local packages; optionally minimize changes from a historical lock.",{"roots":{"type":"array"},"previous_lock":{"type":"string"}},["roots"]),
  "package_compile":("Compile an immutable resolved package lock.",{"lock":{"type":"string"}},["lock"]),
  "package_inspect":("Inspect current package lock validity.",{"lock":{"type":"string"}},["lock"])
 })
