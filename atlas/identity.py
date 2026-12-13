@@ -49,6 +49,10 @@ class Identities:
     def dispatch(self,token,name,args):
         if not isinstance(args,dict): raise ValueError("object required")
         scope=self.authenticate(token); p=scope["principal"]; b=scope["backend"]; m=scope["mission"]
+        if name=="qualified_execute":
+            from .qualified_execution import QualifiedExecution
+            if set(args)!={"mission","task","lease"}:raise ValueError("invalid qualified execution arguments")
+            return QualifiedExecution(self.k).execute(token,**args)
         if name in ("effect_reserve","effect_receipt"):
             from .handoff import Handoff
             required={"mission","task","lease","request_hash"} if name=="effect_reserve" else {"handoff","lease","provider_ref","observation"}

@@ -283,6 +283,8 @@ class Kernel:
         with self.tx() as db:
             t=self._held(db,mid,tid,lease,actor,principal)
             if success:
+                from .qualified_execution import QualifiedExecution
+                if QualifiedExecution(self).bound(db,mid,tid):raise Conflict("use qualified execution path")
                 from .effect_policy import EffectPolicy
                 EffectPolicy(self).guard_completion(db,t,principal)
             status=("verification" if json.loads(t["spec"]).get("verify") else "done") if success else ("failed" if json.loads(t["spec"])["effect"]=="read" else "uncertain")

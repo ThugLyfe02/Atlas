@@ -345,6 +345,9 @@ SCHEMAS.update({
 })
 OP_ONLY.update(("debt_allocate","debt_observe"))
 
+SCHEMAS["qualified_input_bind"]=("Pin inputs for a verified local DSL task.",{"mission":{"type":"string"},"task":{"type":"string"},"inputs":{"type":"array"}},["mission","task","inputs"])
+OP_ONLY.add("qualified_input_bind")
+
 def tool_schema(name):
     desc,props,required=SCHEMAS[name]
     return {"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":required,"additionalProperties":False}}
@@ -357,6 +360,9 @@ def dispatch(k,role,name,a):
     if not isinstance(a,dict): raise ValueError("arguments must be object")
     _,props,required=SCHEMAS[name]
     if set(a)-set(props) or set(required)-set(a): raise ValueError("unexpected or missing arguments")
+    if name=="qualified_input_bind":
+        from .qualified_execution import QualifiedExecution
+        return QualifiedExecution(k).bind(**a,actor=role)
     if name in ("qualification_lock_bind","qualification_lock_status"):
         from .qualification_lock import QualificationLock
         q=QualificationLock(k)
