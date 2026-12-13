@@ -13,6 +13,7 @@ def optimize_local(cases,budget):
     from gepa.core.adapter import EvaluationBatch
     train=[c for c in cases if c["split"]=="train"];val=[c for c in cases if c["split"]=="validation"]
     class Adapter:
+        propose_new_texts=None
         def __init__(self):self.calls=0
         def evaluate(self,batch,candidate,capture_traces=False):
             if self.calls+len(batch)>budget:raise RuntimeError("metric budget exhausted")
