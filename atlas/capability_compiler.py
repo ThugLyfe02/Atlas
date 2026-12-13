@@ -38,6 +38,9 @@ class CapabilityCompiler:
         if not row:raise Missing("compiled plan absent")
         b=json.loads(row[0])
         if digest(b)!=plan or b["abi"]!=ABI or b["authority"]!="none":raise Conflict("compiled plan integrity")
+        if "package_lock" in b:
+            from .intelligence_packages import IntelligencePackages
+            if IntelligencePackages(self.k).guard_lock(db,b["package_lock"])!=b["components"]:raise Conflict("package plan binding mismatch")
         q=QualificationLock(self.k);programs=[]
         for p in b["components"]:
             if q.snapshot(db,p["asset"],p["benchmark"],p["minimum_correct_bps"])!=p:raise Conflict("component qualification changed")

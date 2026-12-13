@@ -46,6 +46,12 @@ class Governance:
     def dispatch(self,token,name,args):
         principal,role=self.authenticate(token)
         if not isinstance(args,dict): raise ValueError("object required")
+        if name in ("package_publish","package_revoke"):
+            from .intelligence_packages import IntelligencePackages
+            required={"name","release_version","asset","receipt","min_correct_bps","dependencies","rights_evidence"} if name=="package_publish" else {"package"}
+            if set(args)!=required:raise ValueError("invalid package arguments")
+            p=IntelligencePackages(self.k)
+            return (p.publish if name=="package_publish" else p.revoke)(token,**args)
         if name=="capability_qualify":
             from .capability_compiler import CapabilityCompiler
             if set(args)!={"plan","suite","min_correct_bps"}:raise ValueError("invalid compiler arguments")
